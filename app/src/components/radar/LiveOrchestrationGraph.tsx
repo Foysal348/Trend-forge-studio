@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Cpu,
   Database,
@@ -18,12 +18,173 @@ export interface LiveOrchestrationGraphProps {
   receipts?: MonidReceipt[];
 }
 
-type NodeId =
-  | "monid"
-  | "sources"
-  | "matcher"
-  | "margin"
-  | "creative";
+type NodeId = "monid" | "sources" | "matcher" | "margin" | "creative";
+
+const NODE_COLORS: Record<NodeId, { hex: string; rgb: string; xPct: number }> = {
+  monid: { hex: "#06b6d4", rgb: "6, 182, 212", xPct: 12 },
+  sources: { hex: "#ff6b2c", rgb: "255, 107, 44", xPct: 31 },
+  matcher: { hex: "#10b981", rgb: "16, 185, 129", xPct: 50 },
+  margin: { hex: "#f59e0b", rgb: "245, 158, 11", xPct: 69 },
+  creative: { hex: "#a855f7", rgb: "168, 85, 247", xPct: 88 },
+};
+
+/**
+ * Dynamic 60fps circuit bus canvas with traveling data packets & pulsing nodes.
+ */
+function CircuitBackgroundCanvas({
+  activeRgb,
+  isScanning,
+}: {
+  activeRgb: string;
+  isScanning: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activeRgbRef = useRef(activeRgb);
+  activeRgbRef.current = activeRgb;
+  const scanningRef = useRef(isScanning);
+  scanningRef.current = isScanning;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let width = 1;
+    let height = 1;
+    let rafId = 0;
+    let t = 0;
+
+    const laneColors = [
+      "6, 182, 212",
+      "255, 107, 44",
+      "16, 185, 129",
+      "245, 158, 11",
+      "168, 85, 247",
+    ];
+
+    const packets = Array.from({ length: 18 }, (_, i) => ({
+      lane: i % 5,
+      x: Math.random(),
+      speed: 0.0022 + Math.random() * 0.0026,
+      len: 36 + Math.random() * 44,
+      rgb: laneColors[i % laneColors.length],
+    }));
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(1, Math.floor(rect.width));
+      height = Math.max(1, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    const draw = (animate: boolean) => {
+      ctx.clearRect(0, 0, width, height);
+      const speedMul = scanningRef.current ? 1.85 : 1;
+
+      // 5 subtle horizontal circuit bus tracks
+      for (let lane = 0; lane < 5; lane++) {
+        const y = height * (0.16 + lane * 0.17);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.strokeStyle = `rgba(${laneColors[lane]}, 0.14)`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Pulsing junction nodes along each track
+        for (let k = 1; k <= 6; k++) {
+          const jx = (width / 7) * k;
+          const pulse = 0.35 + 0.45 * Math.sin(t * 2.1 + lane * 1.1 + k * 0.8);
+          ctx.beginPath();
+          ctx.arc(jx, y, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${laneColors[lane]}, ${(pulse * 0.5).toFixed(3)})`;
+          ctx.fill();
+        }
+      }
+
+      // Glowing traveling light packets
+      for (const p of packets) {
+        if (animate) {
+          p.x += p.speed * speedMul;
+          if (p.x > 1.12) {
+            p.x = -0.12;
+            p.rgb =
+              Math.random() < 0.35
+                ? activeRgbRef.current
+                : laneColors[p.lane];
+          }
+        }
+        const y = height * (0.16 + p.lane * 0.17);
+        const headX = p.x * width;
+        const tailX = headX - p.len;
+
+        const grad = ctx.createLinearGradient(tailX, y, headX, y);
+        grad.addColorStop(0, `rgba(${p.rgb}, 0)`);
+        grad.addColorStop(0.7, `rgba(${p.rgb}, 0.55)`);
+        grad.addColorStop(1, `rgba(${p.rgb}, 0.95)`);
+
+        ctx.beginPath();
+        ctx.moveTo(tailX, y);
+        ctx.lineTo(headX, y);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Bright head dot
+        ctx.beginPath();
+        ctx.arc(headX, y, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.rgb}, 0.95)`;
+        ctx.fill();
+      }
+    };
+
+    const loop = () => {
+      if (!document.hidden) {
+        t += 0.016;
+        draw(true);
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    if (reducedMotion) {
+      draw(false);
+    } else {
+      rafId = window.requestAnimationFrame(loop);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        pointerEvents: "none",
+        zIndex: 0,
+        opacity: 0.85,
+      }}
+    />
+  );
+}
 
 export function LiveOrchestrationGraph({
   scan,
@@ -79,6 +240,7 @@ export function LiveOrchestrationGraph({
   };
 
   const active = details[activeNode];
+  const activeColor = NODE_COLORS[activeNode];
 
   const nodes: Array<{
     id: NodeId;
@@ -131,33 +293,66 @@ export function LiveOrchestrationGraph({
         position: "relative",
         overflow: "hidden",
         borderRadius: "16px",
-        border: "1px solid rgba(255, 255, 255, 0.1)",
+        border: `1px solid rgba(${activeColor.rgb}, 0.28)`,
         backgroundColor: "#0a101d",
         padding: "18px 20px",
         boxShadow: "0 14px 40px rgba(0, 0, 0, 0.45)",
+        transition: "border-color 300ms ease",
       }}
     >
+      {/* Dynamic 60fps Circuit Trace Canvas */}
+      <CircuitBackgroundCanvas
+        activeRgb={activeColor.rgb}
+        isScanning={isScanning}
+      />
+
+      {/* Dynamic Active-Node Radial Spotlight Glow */}
       <div
         aria-hidden="true"
         style={{
           position: "absolute",
-          top: -80,
-          left: "50%",
+          top: -70,
+          left: `${activeColor.xPct}%`,
           transform: "translateX(-50%)",
-          width: 440,
-          height: 180,
+          width: 420,
+          height: 220,
           borderRadius: "999px",
-          background:
-            "radial-gradient(circle, rgba(255,107,44,0.18), rgba(6,182,212,0.10), transparent 70%)",
-          filter: "blur(28px)",
+          background: `radial-gradient(circle, rgba(${activeColor.rgb}, 0.28), transparent 70%)`,
+          filter: "blur(32px)",
           pointerEvents: "none",
+          transition: "left 420ms cubic-bezier(0.22, 1, 0.36, 1), background 420ms ease",
+          zIndex: 1,
         }}
       />
+
+      {/* Sweeping top energy beam */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: "2px",
+          overflow: "hidden",
+          pointerEvents: "none",
+          zIndex: 2,
+        }}
+      >
+        <div
+          className="energy-beam"
+          style={{
+            width: "45%",
+            height: "100%",
+            background: `linear-gradient(90deg, transparent, ${activeColor.hex}, transparent)`,
+          }}
+        />
+      </div>
 
       <div
         style={{
           position: "relative",
-          zIndex: 2,
+          zIndex: 3,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -167,7 +362,7 @@ export function LiveOrchestrationGraph({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <Cpu size={16} color="#06b6d4" />
+          <Cpu size={16} color={activeColor.hex} />
           <span
             style={{
               fontSize: "0.78rem",
@@ -204,11 +399,11 @@ export function LiveOrchestrationGraph({
         </span>
       </div>
 
-      {/* Circuit Node Row with Animated Dashed Connectors */}
+      {/* Circuit Node Row */}
       <div
         style={{
           position: "relative",
-          zIndex: 2,
+          zIndex: 3,
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
           gap: "10px",
@@ -225,18 +420,20 @@ export function LiveOrchestrationGraph({
               onClick={() => setActiveNode(node.id)}
               style={{
                 position: "relative",
-                cursor: "pointer",
                 textAlign: "left",
+                cursor: "pointer",
                 padding: "11px 12px",
                 borderRadius: "12px",
                 background: isSelected
-                  ? "rgba(21, 30, 48, 0.96)"
+                  ? "rgba(21, 30, 48, 0.94)"
                   : "rgba(13, 19, 32, 0.78)",
+                backdropFilter: "blur(8px)",
+                WebkitBackdropFilter: "blur(8px)",
                 border: isSelected
                   ? `1px solid ${node.accent}`
-                  : "1px solid rgba(255,255,255,0.08)",
+                  : "1px solid rgba(255,255,255,0.09)",
                 boxShadow: isSelected
-                  ? `0 0 22px -6px ${node.accent}`
+                  ? `0 0 24px -5px ${node.accent}`
                   : "none",
                 transition: "all 180ms ease",
                 display: "flex",
@@ -296,7 +493,7 @@ export function LiveOrchestrationGraph({
         viewBox="0 0 1000 14"
         preserveAspectRatio="none"
         aria-hidden="true"
-        style={{ display: "block", marginBottom: "12px", opacity: 0.85 }}
+        style={{ position: "relative", zIndex: 3, display: "block", marginBottom: "12px", opacity: 0.9 }}
       >
         <defs>
           <linearGradient id="tfCircuitGrad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -312,7 +509,7 @@ export function LiveOrchestrationGraph({
           x2="990"
           y2="7"
           stroke="url(#tfCircuitGrad)"
-          strokeWidth="2"
+          strokeWidth="2.2"
           strokeDasharray="6 10"
           className="circuit-dash"
         />
@@ -322,11 +519,13 @@ export function LiveOrchestrationGraph({
       <div
         style={{
           position: "relative",
-          zIndex: 2,
+          zIndex: 3,
           padding: "10px 14px",
           borderRadius: "12px",
-          background: "rgba(9, 13, 22, 0.85)",
-          border: "1px solid rgba(255,255,255,0.07)",
+          background: "rgba(9, 13, 22, 0.86)",
+          backdropFilter: "blur(8px)",
+          WebkitBackdropFilter: "blur(8px)",
+          border: "1px solid rgba(255,255,255,0.08)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -341,8 +540,9 @@ export function LiveOrchestrationGraph({
           <span
             className="tf-badge"
             style={{
-              background: "rgba(255,255,255,0.06)",
-              color: "#38bdf8",
+              background: `rgba(${activeColor.rgb}, 0.16)`,
+              color: activeColor.hex,
+              border: `1px solid rgba(${activeColor.rgb}, 0.35)`,
               fontSize: "0.66rem",
             }}
           >
@@ -370,9 +570,9 @@ export function LiveOrchestrationGraph({
           style={{
             padding: "5px 11px",
             borderRadius: "10px",
-            background: "rgba(6, 182, 212, 0.1)",
-            border: "1px solid rgba(6, 182, 212, 0.25)",
-            color: "#67e8f9",
+            background: `rgba(${activeColor.rgb}, 0.12)`,
+            border: `1px solid rgba(${activeColor.rgb}, 0.32)`,
+            color: activeColor.hex,
             fontSize: "0.76rem",
             fontWeight: 600,
           }}
