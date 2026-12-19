@@ -27,6 +27,7 @@ import { CostReceipt } from "@/components/telemetry/CostReceipt";
 import { EvidencePanel } from "@/components/telemetry/EvidencePanel";
 import { OpenUIStrategist } from "@/components/strategist/OpenUIStrategist";
 import { AmbientBackgroundCanvas } from "@/components/ui/AmbientBackgroundCanvas";
+import { PeekingMascot } from "@/components/ui/PeekingMascot";
 import { RevenueWaveCanvas } from "@/components/ui/RevenueWaveCanvas";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
@@ -794,6 +795,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
     <ErrorBoundary>
       <div className="tf-app" style={{ position: "relative" }}>
         <AmbientBackgroundCanvas />
+        <PeekingMascot />
         {/* FULL-BLEED STICKY COMMAND HEADER */}
         <header className="tf-header">
           <div className="tf-header-wrap">
