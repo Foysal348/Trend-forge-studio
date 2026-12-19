@@ -1395,6 +1395,72 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
           ) : null}
         </div>
         </main>
+
+        <footer className="tf-footer">
+          <div className="tf-footer-inner">
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+              <span
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: 7,
+                  background: "linear-gradient(135deg, #ff6b2c, #f43f5e)",
+                  display: "inline-grid",
+                  placeItems: "center",
+                  color: "#fff",
+                }}
+                aria-hidden="true"
+              >
+                <Flame size={13} strokeWidth={2.4} />
+              </span>
+              <strong style={{ fontSize: "0.85rem", color: "#f8fafc" }}>
+                TrendForge Studio
+              </strong>
+              <span style={{ fontSize: "0.75rem", color: "#64748b" }}>·</span>
+              <span style={{ fontSize: "0.75rem", color: "#94a3b8" }}>
+                Burn The Chat · Application Track + Best Use of Monid
+              </span>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "0.9rem", flexWrap: "wrap", fontSize: "0.78rem" }}>
+              <a
+                href="https://github.com/Foysal348/Trend-forge-studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tf-footer-link"
+              >
+                GitHub ↗
+              </a>
+              <a
+                href="https://www.openui.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tf-footer-link"
+              >
+                OpenUI ↗
+              </a>
+              <a
+                href="https://monid.ai"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tf-footer-link"
+              >
+                Monid ↗
+              </a>
+              <span
+                className="tf-badge"
+                style={{
+                  background: "rgba(16,185,129,0.12)",
+                  color: "#6ee7b7",
+                  border: "1px solid rgba(16,185,129,0.3)",
+                  fontSize: "0.7rem",
+                }}
+              >
+                0-LLM Math · Penny-Audited
+              </span>
+            </div>
+          </div>
+        </footer>
       </div>
     </ErrorBoundary>
   );

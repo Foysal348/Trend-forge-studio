@@ -1448,3 +1448,37 @@ body,
   transform-origin: 20% 80%;
   animation: forgeyWave 0.9s ease-in-out infinite;
 }
+
+
+/* Minimalist Dark Footer */
+.tf-footer {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  border-top: 1px solid var(--tf-border);
+  background: rgba(9, 11, 16, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin-top: 24px;
+}
+
+.tf-footer-inner {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tf-footer-link {
+  color: var(--tf-text-muted);
+  font-weight: 600;
+  transition: color var(--tf-transition-fast);
+}
+
+.tf-footer-link:hover {
+  color: var(--tf-ember);
+}
