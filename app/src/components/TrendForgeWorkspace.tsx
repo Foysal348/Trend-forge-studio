@@ -28,6 +28,7 @@ import { EvidencePanel } from "@/components/telemetry/EvidencePanel";
 import { OpenUIStrategist } from "@/components/strategist/OpenUIStrategist";
 import { OpenUICommandDrawer } from "@/components/strategist/OpenUICommandDrawer";
 import { AmbientBackgroundCanvas } from "@/components/ui/AmbientBackgroundCanvas";
+import { ForgeIgnition } from "@/components/ui/ForgeIgnition";
 import { PeekingMascot } from "@/components/ui/PeekingMascot";
 import { RevenueWaveCanvas } from "@/components/ui/RevenueWaveCanvas";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
@@ -797,6 +798,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
     <ErrorBoundary>
       <div className="tf-app" style={{ position: "relative" }}>
         <AmbientBackgroundCanvas />
+        <ForgeIgnition />
         <PeekingMascot />
         {/* FULL-BLEED STICKY COMMAND HEADER */}
         <header className="tf-header">
