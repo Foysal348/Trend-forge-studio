@@ -160,7 +160,8 @@ function mergeScanWaves(
   };
 }
 
-export default function TrendForgeWorkspace() {
+export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:string}) {
+  const storageKey=workspaceId==="local"?PERSISTED_STATE_KEY:`${PERSISTED_STATE_KEY}:${workspaceId}`;
   const [niche, setNiche] = useState("");
   const [maxCostUsd, setMaxCostUsd] = useState(0.25);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("radar");
@@ -275,12 +276,13 @@ export default function TrendForgeWorkspace() {
     void loadWallet();
     void loadWatchlist();
     void runPreflight();
+    void fetch("/api/ledger").then(async res=>{if(res.ok){const data=await res.json();if(Array.isArray(data.receipts))setPersistedReceipts(previous=>dedupeById([...previous,...data.receipts]));}}).catch(()=>{});
   }, [loadWallet, loadWatchlist, runPreflight]);
 
   // Restore persisted creativePack + receipts on mount (openui#1542 reload-safety)
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(PERSISTED_STATE_KEY);
+      const raw = window.localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as {
           creativePack?: CreativePack | null;
@@ -295,7 +297,7 @@ export default function TrendForgeWorkspace() {
           setRestoredCreativeFromCache(true);
         }
         if (Array.isArray(parsed.allReceipts) && parsed.allReceipts.length > 0) {
-          setPersistedReceipts(parsed.allReceipts);
+          setPersistedReceipts(previous=>dedupeById([...parsed.allReceipts!,...previous]));
         }
       }
     } catch {
@@ -304,7 +306,7 @@ export default function TrendForgeWorkspace() {
       // Hydration is complete before the persistence effect may overwrite stored state.
       queueMicrotask(() => setStorageHydrated(true));
     }
-  }, []);
+  }, [storageKey]);
 
   // All receipts across persisted history + scan + creative pack (deduplicated by id)
   const allReceipts: MonidReceipt[] = useMemo(() => {
@@ -318,7 +320,7 @@ export default function TrendForgeWorkspace() {
     if (!storageHydrated) return;
     try {
       window.localStorage.setItem(
-        PERSISTED_STATE_KEY,
+        storageKey,
         JSON.stringify({
           creativePack,
           allReceipts,
@@ -328,7 +330,7 @@ export default function TrendForgeWorkspace() {
     } catch {
       // Ignore storage quota / private mode errors
     }
-  }, [creativePack, allReceipts, storageHydrated]);
+  }, [creativePack, allReceipts, storageHydrated, storageKey]);
 
   const totalSpentUsd = useMemo(
     () =>
@@ -646,6 +648,7 @@ export default function TrendForgeWorkspace() {
             niche: scan?.niche || niche,
             skuId: row.id,
             wholesaleListingId: row.wholesaleListing?.id,
+            marginAssumptions: marginInput.skuId===row.id ? marginInput : undefined,
             title: row.canonicalTitle,
             retailPlatform: row.retailPlatform,
             matchStatus: row.matchStatus,
@@ -665,13 +668,15 @@ export default function TrendForgeWorkspace() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         await loadWatchlist();
         showToast(`Saved "${row.canonicalTitle.slice(0, 36)}…" to Watchlist`);
+        return true;
       } catch (err) {
         setHostError(
           err instanceof Error ? err.message : "Failed to save to watchlist."
         );
+        return false;
       }
     },
-    [scan, niche, marginOutput, marginInput.skuId, loadWatchlist, showToast]
+    [scan, niche, marginOutput, marginInput, loadWatchlist, showToast]
   );
 
   const handleRefreshWatchlist = useCallback(
@@ -818,6 +823,7 @@ export default function TrendForgeWorkspace() {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+              {workspaceId!=="local"&&<button className="tf-btn-ghost" type="button" onClick={async()=>{const res=await fetch("/api/session",{method:"DELETE"});if(res.ok)window.location.reload();}}>Sign out</button>}
               <button
                 type="button"
                 className="tf-btn-ghost"
@@ -1363,6 +1369,7 @@ export default function TrendForgeWorkspace() {
               scan={scan}
               marginOutput={marginOutput}
               selectedSkuTitle={activeSkuTitle}
+              onSaveSelected={selectedSku ? () => handleAddWatchlist(selectedSku) : undefined}
               onUsageUpdate={setLlmUsage}
             />
           ) : null}

@@ -1,7 +1,8 @@
+import { protectedApi } from "@/lib/security/api-access";
 import { NextResponse } from "next/server";
 import { getWalletBalance } from "@/lib/monid/client";
 
-export async function GET() {
+async function handleGET() {
   try {
     const balance = await getWalletBalance();
     return NextResponse.json(balance);
@@ -20,3 +21,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = protectedApi(handleGET, {route:"wallet",requests:120});

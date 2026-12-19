@@ -3,7 +3,7 @@
 import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
 
 import React from "react";
-import { createLibrary, defineComponent } from "@openuidev/react-lang";
+import { action, createLibrary, defineComponent, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 
 function safeUrl(url?: string): string | null {
@@ -207,9 +207,16 @@ const StrategistBoard = defineComponent({
   },
 });
 
+const WorkspaceAction = defineComponent({
+  name: "WorkspaceAction",
+  description: "Runs a user-initiated workspace action without another model call.",
+  props: z.object({ label: z.string(), action: action(), status: z.string().optional() }),
+  component: function WorkspaceActionView({props}) { const trigger=useTriggerAction(); return <div className="tf-card" style={{padding:"0.75rem"}}><button type="button" className="tf-btn-primary" disabled={props.status==="loading"} onClick={()=>void trigger(props.label,undefined,props.action)}>{props.status==="loading"?"Saving…":props.label}</button>{props.status==="success"&&<span role="status" style={{marginLeft:8}}>Saved</span>}{props.status==="error"&&<span role="alert" style={{marginLeft:8}}>Action failed. Retry.</span>}</div>; },
+});
+
 export const trendforgeLibrary = createLibrary({
   root: "StrategistBoard",
-  components: [StrategistBoard, DecisionBanner, MetricTile, InsightBullet],
+  components: [StrategistBoard, DecisionBanner, MetricTile, InsightBullet, WorkspaceAction],
 });
 
 export function buildGroundedOpenUILang(params: {
@@ -223,6 +230,7 @@ export function buildGroundedOpenUILang(params: {
   totalActualCostUsd: number;
   topPainPoints: string[];
   topSourceUrl?: string;
+  canSave?: boolean;
 }): string {
   const esc = (s: string | undefined | null) =>
     String(s ?? "")
@@ -253,12 +261,15 @@ export function buildGroundedOpenUILang(params: {
   const urlArg = validatedSourceUrl ? `, "${esc(validatedSourceUrl)}"` : "";
 
   return [
-    `root = StrategistBoard("${esc(params.niche)} — Live OpenUI Decision Screen", "Rendered via @openuidev/react-lang from verified Monid scan data", [banner, m1, m2, m3, i1, i2])`,
+    `root = StrategistBoard("${esc(params.niche)} — Live OpenUI Decision Screen", "Rendered via @openuidev/react-lang from verified Monid scan data", [banner, m1, m2, m3, i1, i2, watchTile${params.canSave?", saveButton":""}])`,
     `banner = DecisionBanner("${esc(params.verdict)}", "Heat Score ${safeHeat}/100 · ${params.confirmedCount} Confirmed Matches", "Isolated ${params.needsReviewCount} mismatched or incomplete listings into Needs Review. Total live Monid data spend: $${safeCost.toFixed(4)}.", "Grounded in live Monid receipts")`,
     `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "Deterministic 0-LLM landed cost", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
     `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-15% price, +25% CPA, +2% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
     `m3 = MetricTile("Monid Settled Spend", "$${safeCost.toFixed(4)}", "Actual billed across live providers", "accent")`,
     `i1 = InsightBullet("Buyer Pain Signal", "${esc(pain1)}"${urlArg})`,
     `i2 = InsightBullet("Sourcing Guard", "${esc(pain2)}")`,
+    `watch = Query("list_watchlist", {}, {countLabel: "Loading…"})`,
+    `watchTile = MetricTile("Saved opportunities", watch.countLabel, "Live workspace watchlist", "accent")`,
+    ...(params.canSave ? [`save = Mutation("save_selected", {})`, `saveButton = WorkspaceAction("Save selected SKU", Action([@Run(save), @Run(watch)]), save.status)`] : []),
   ].join("\n");
 }

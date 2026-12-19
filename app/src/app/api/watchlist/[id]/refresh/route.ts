@@ -1,8 +1,10 @@
+import { protectedApi, requestBudget } from "@/lib/security/api-access";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { inspectEndpoint, MONID_DATA_ENDPOINTS, runMonidEndpoint } from "@/lib/monid/client";
 import { normalize1688Payload, normalizeAmazonPayload, normalizeTikTokShopPayload } from "@/lib/monid/normalizers";
+import { calculateMargin } from "@/lib/margin/engine";
 import { appendSnapshot, getWatchlistItem } from "@/lib/watchlist/store";
 import type {
   FreshnessState,
@@ -38,7 +40,7 @@ async function refreshListing(
     : platform === "1688" ? { query, currency: "USD" } : { query, region: "US" };
   const result = await runMonidEndpoint({
     source: platform, provider: spec.provider, endpoint: spec.endpoint,
-    inputWrapper: inspect.inputWrapper, payload, maxCostUsd, requiredFields: inspect.requiredFields,
+    inputWrapper: inspect.inputWrapper, payload, maxCostUsd, requiredFields: inspect.requiredFields, inputSchema: inspect.inputSchema,
     estimatedCostUsd: Math.max(inspect.estimatedCostUsd, spec.fallbackEstimatedCostUsd),
     billingModel: inspect.billingModel,
   });
@@ -47,7 +49,7 @@ async function refreshListing(
   return { listing: listings.find((listing) => listing.id === listingId), receipt: result.receipt };
 }
 
-export async function POST(
+async function handlePOST(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -117,7 +119,7 @@ export async function POST(
     receiptIds.push(...receipts.map((receipt) => receipt.id));
     freshness = retailPriceUsd !== null || wholesalePriceUsd !== null ? "live" : "unavailable";
     // Previous margin and heat cannot be treated as freshly observed after a listing-only refresh.
-    contributionMarginPct = null;
+    contributionMarginPct = existing.marginAssumptions && retailPriceUsd!==null && wholesalePriceUsd!==null ? calculateMargin({...existing.marginAssumptions,sellingPriceUsd:retailPriceUsd,supplierUnitCostUsd:wholesalePriceUsd,origins:{...existing.marginAssumptions.origins,sellingPriceUsd:"observed",supplierUnitCostUsd:"observed"}}).base.contributionMarginPct : null;
     heatScore = 0;
   }
 
@@ -150,3 +152,5 @@ export async function POST(
     { status: 200 },
   );
 }
+
+export const POST = protectedApi(handlePOST, {route:"watchlist_refresh",requests:30,budget:body=>body.liveRefresh===true?requestBudget(body,0.05):0,receiptResponse:true});

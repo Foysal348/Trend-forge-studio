@@ -1,3 +1,4 @@
+import { validateProviderFields } from "./schema.mjs";
 import { createHash, randomUUID } from "crypto";
 import type {
   MonidBillingModel,
@@ -685,6 +686,7 @@ export async function inspectEndpoint(
       p95Ms,
       inputWrapper,
       requiredFields,
+      inputSchema: toRecord(inputObj[inputWrapper]),
       checkedAt,
     };
   } catch {
@@ -699,6 +701,7 @@ export interface RunMonidEndpointOptions {
   inputWrapper: "queryParams" | "body";
   payload: Record<string, unknown>;
   requiredFields?: string[];
+  inputSchema?: Record<string, unknown>;
   maxCostUsd?: number;
   estimatedCostUsd?: number;
   billingModel?: MonidBillingModel;
@@ -1340,13 +1343,14 @@ export async function runMonidEndpoint(
   }
 
   const missing = (options.requiredFields ?? spec?.defaultRequiredFields ?? []).filter((field) => options.payload[field] === undefined || options.payload[field] === null || options.payload[field] === "");
-  if (missing.length) {
+  const schemaErrors = validateProviderFields(options.inputSchema, options.payload);
+  if (missing.length || schemaErrors.length) {
     return { ok: false, data: null, receipt: finalizeReceipt({
       id: `rcpt_${randomUUID().slice(0, 8)}`, runId: localRunId, source: options.source,
       provider: options.provider, endpoint: options.endpoint, status: "BLOCKED",
       estimatedCostUsd, actualCostUsd: 0, billingModel, currency: "USD",
       elapsedMs: Date.now() - startedAt, itemCount: 0, cached: false, capturedAt,
-      errorMessage: `Required provider fields missing: ${missing.join(", ")}`,
+      errorMessage: `Provider schema validation failed: ${[...missing,...schemaErrors].join(", ")}`,
       zeroBilledOnError: true, errorCategory: "schema_validation",
     }) };
   }

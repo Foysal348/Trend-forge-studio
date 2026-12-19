@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
+import { workspaceDirectory, transaction, readJson } from "../security/workspace.mjs";
 import type {
   FreshnessState,
   MonidBillingModel,
@@ -48,11 +49,6 @@ export interface PersistedRunRecord {
   errorMessage?: string;
 }
 
-const memoryCache = new Map<string, CacheEntry<unknown>>();
-let runsMemoryCache: Record<string, PersistedRunRecord> | null = null;
-let runsLoadPromise: Promise<Record<string, PersistedRunRecord>> | null = null;
-let runsWriteQueue: Promise<void> = Promise.resolve();
-
 async function writeFileAtomic(filePath: string, content: string): Promise<void> {
   const dir = path.dirname(filePath);
   await fs.mkdir(dir, { recursive: true });
@@ -67,7 +63,7 @@ async function writeFileAtomic(filePath: string, content: string): Promise<void>
 }
 
 function getDataRootDir(): string {
-  return path.join(process.cwd(), "data");
+  return workspaceDirectory();
 }
 
 function getCacheDir(): string {
@@ -116,15 +112,6 @@ function computeCacheFreshness(
 export async function getCacheEntry<T = unknown>(
   key: string
 ): Promise<CacheLookupResult<T> | null> {
-  const memHit = memoryCache.get(key) as CacheEntry<T> | undefined;
-  if (memHit) {
-    const { ageSec, freshness } = computeCacheFreshness(
-      memHit.capturedAt,
-      memHit.ttlSec
-    );
-    return { entry: memHit, ageSec, freshness };
-  }
-
   const filePath = getCacheFilePath(key);
   try {
     const raw = await fs.readFile(filePath, "utf8");
@@ -137,7 +124,6 @@ export async function getCacheEntry<T = unknown>(
     ) {
       return null;
     }
-    memoryCache.set(key, parsed as CacheEntry<unknown>);
     const { ageSec, freshness } = computeCacheFreshness(
       parsed.capturedAt,
       typeof parsed.ttlSec === "number" ? parsed.ttlSec : 1800
@@ -162,97 +148,19 @@ export async function setCacheEntry<T = unknown>(
     receipt,
   };
 
-  memoryCache.set(key, entry as CacheEntry<unknown>);
 
   try {
     const filePath = getCacheFilePath(key);
     await writeFileAtomic(filePath, JSON.stringify(entry, null, 2));
   } catch {
-    // Non-fatal: in-memory cache still holds the entry
+    // Cache is optional. Durable runs and quota reservations are independently persisted.
   }
 
   return entry;
 }
 
-async function readRunsStore(): Promise<Record<string, PersistedRunRecord>> {
-  if (runsMemoryCache) {
-    return runsMemoryCache;
-  }
-  if (!runsLoadPromise) {
-    runsLoadPromise = (async () => {
-      try {
-        const raw = await fs.readFile(getRunsFilePath(), "utf8");
-        const parsed = JSON.parse(raw) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          runsMemoryCache = Object.assign(Object.create(null), parsed) as Record<string, PersistedRunRecord>;
-          return runsMemoryCache;
-        }
-      } catch {
-        // File does not exist yet or is corrupted/unreadable
-      }
-      runsMemoryCache = Object.create(null) as Record<string, PersistedRunRecord>;
-      return runsMemoryCache;
-    })();
-  }
-  return runsLoadPromise;
-}
-
-async function writeRunsStore(
-  store: Record<string, PersistedRunRecord>
-): Promise<void> {
-  runsMemoryCache = store;
-  const serialized = JSON.stringify(store, null, 2);
-  runsWriteQueue = runsWriteQueue
-    .catch(() => {})
-    .then(async () => {
-      try {
-        await writeFileAtomic(getRunsFilePath(), serialized);
-      } catch {
-        // Non-fatal persistence failure
-      }
-    });
-  await runsWriteQueue;
-}
-
-export async function persistRunRecord(
-  record: PersistedRunRecord
-): Promise<PersistedRunRecord> {
-  const store = await readRunsStore();
-  store[record.runId] = record;
-  await writeRunsStore(store);
-  return record;
-}
-
-export async function getRunRecord(
-  runId: string
-): Promise<PersistedRunRecord | null> {
-  const store = await readRunsStore();
-  return Object.hasOwn(store, runId) ? store[runId] : null;
-}
-
-export async function updateRunRecord(
-  runId: string,
-  patch: Partial<PersistedRunRecord>
-): Promise<PersistedRunRecord | null> {
-  const store = await readRunsStore();
-  const existing = Object.hasOwn(store, runId) ? store[runId] : undefined;
-  if (!existing) {
-    return null;
-  }
-  const updated: PersistedRunRecord = {
-    ...existing,
-    ...patch,
-    runId: existing.runId,
-    updatedAt: new Date().toISOString(),
-  };
-  store[runId] = updated;
-  await writeRunsStore(store);
-  return updated;
-}
-
-export async function listRunRecords(): Promise<PersistedRunRecord[]> {
-  const store = await readRunsStore();
-  return Object.values(store).sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt)
-  );
-}
+async function readRunsStore(): Promise<Record<string, PersistedRunRecord>> { return readJson(getRunsFilePath(), {}); }
+export async function persistRunRecord(record: PersistedRunRecord): Promise<PersistedRunRecord> { return transaction(getRunsFilePath(), {}, (store: Record<string, PersistedRunRecord>) => { Object.defineProperty(store,record.runId,{value:record,writable:true,enumerable:true,configurable:true});return record; }); }
+export async function getRunRecord(runId: string): Promise<PersistedRunRecord | null> { const store=await readRunsStore();return Object.hasOwn(store,runId)?store[runId]:null; }
+export async function updateRunRecord(runId:string,patch:Partial<PersistedRunRecord>):Promise<PersistedRunRecord|null>{return transaction(getRunsFilePath(),{},(store:Record<string,PersistedRunRecord>)=>{if(!Object.hasOwn(store,runId))return null;const existing=store[runId];const updated={...existing,...patch,runId:existing.runId,updatedAt:new Date().toISOString()};store[runId]=updated;return updated;});}
+export async function listRunRecords():Promise<PersistedRunRecord[]>{return Object.values(await readRunsStore()).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}

@@ -1,4 +1,6 @@
 "use client";
+import Image from "next/image";
+
 
 import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
 
@@ -572,8 +574,8 @@ export function WatchlistPanel({
                     }}
                   >
                     {safeImageUrl(item.imageUrl) && (
-                      <img
-                        src={safeImageUrl(item.imageUrl)}
+                      <Image unoptimized width={48} height={48}
+                        src={safeImageUrl(item.imageUrl)!}
                         alt={item.title}
                         style={{
                           width: "48px",

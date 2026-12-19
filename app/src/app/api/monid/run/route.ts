@@ -1,3 +1,6 @@
+import { protectedApi } from "@/lib/security/api-access";
+import { reserve, settle } from "@/lib/security/quota.mjs";
+import { workspaceId } from "@/lib/security/workspace.mjs";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type {
@@ -17,12 +20,8 @@ import {
   setCacheEntry,
 } from "@/lib/monid/cache";
 import {
-  checkPublicSpendGuard,
-  extractClientIp,
-  recordGlobalSpend,
-} from "@/lib/security/rate-limit";
-import {
   inspectEndpoint,
+  discoverEndpoints,
   isEndpointWhitelisted,
   MONID_DATA_ENDPOINTS,
   runMonidEndpoint,
@@ -108,11 +107,9 @@ async function getPreflightEstimate(
     return cached.entry.payload;
   }
 
-  const inspected = await inspectEndpoint(
-    spec.provider,
-    spec.endpoint,
-    spec.source
-  );
+  const discovered = await discoverEndpoints(`${source} product search ${spec.endpoint}`);
+  const candidate = discovered.find(item=>item.provider===spec.provider && item.endpoint===spec.endpoint && isEndpointWhitelisted(item.provider,item.endpoint));
+  const inspected = await inspectEndpoint(candidate?.provider??spec.provider,candidate?.endpoint??spec.endpoint,spec.source);
   await setCacheEntry(cacheKey, inspected, PREFLIGHT_CACHE_TTL_SEC);
   return inspected;
 }
@@ -127,7 +124,7 @@ interface SourceExecutionResult {
   budgetBlocked: boolean;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       niche?: string;
@@ -157,24 +154,8 @@ export async function POST(req: NextRequest) {
       body.maxCostUsd >= 0
         ? body.maxCostUsd
         : 0.05;
+    if(maxCostUsd>25)return NextResponse.json({error:"Scan budget exceeds supported limit"},{status:400});
     const forceRefresh = Boolean(body.forceRefresh);
-    const guard = checkPublicSpendGuard({
-      ip: extractClientIp(req),
-      routeKey: "monid_run",
-      maxPerWindow: 12,
-      estimatedSpendUsd: forceRefresh ? Math.min(maxCostUsd, 0.02) : 0,
-    });
-    if (!guard.allowed) {
-      return NextResponse.json(
-        { error: { message: guard.reason ?? "Rate limit exceeded." } },
-        {
-          status: guard.status,
-          headers: guard.retryAfterSec
-            ? { "Retry-After": String(guard.retryAfterSec) }
-            : undefined,
-        }
-      );
-    }
     const requestedSources: SourcePlatform[] =
       Array.isArray(body.sources) && body.sources.length > 0
         ? Array.from(
@@ -295,6 +276,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const requestedReservation = planned.reduce((total,plan)=>total+(!plan.blockedReason&&!plan.cachedHit?plan.allowedBudgetUsd:0),0);
+    const budgetReservation = requestedReservation > 0 ? await reserve(workspaceId(),"scan_paid",requestedReservation,30) : undefined;
+    if (budgetReservation && !budgetReservation.allowed) for(const plan of planned) if(!plan.blockedReason&&!plan.cachedHit&&plan.allowedBudgetUsd>0){plan.blockedReason=budgetReservation.message;plan.allowedBudgetUsd=0;}
+
     // 2. Execute all planned sources in parallel via Promise.allSettled
     const settled = await Promise.allSettled(
       planned.map(async (plan): Promise<SourceExecutionResult> => {
@@ -412,7 +397,7 @@ export async function POST(req: NextRequest) {
           endpoint: spec.endpoint,
           inputWrapper: preflight?.inputWrapper ?? inputWrapper,
           payload,
-          requiredFields: preflight?.requiredFields,
+          requiredFields: preflight?.requiredFields, inputSchema: preflight?.inputSchema,
           maxCostUsd: plan.allowedBudgetUsd,
           estimatedCostUsd: plan.estimatedCostUsd,
           billingModel:
@@ -600,7 +585,8 @@ export async function POST(req: NextRequest) {
     const totalActualCostUsd = Number(
       receipts.reduce((sum, r) => sum + r.actualCostUsd, 0).toFixed(6)
     );
-    recordGlobalSpend(totalActualCostUsd);
+
+    if (budgetReservation?.allowed) await settle(budgetReservation,totalActualCostUsd,receipts.every(receipt=>receipt.cached||receipt.reconciliationStatus==="settled"||receipt.reconciliationStatus==="zero_on_error"||receipt.status==="BLOCKED"));
 
     const result: NicheScanResult = {
       scanId,
@@ -679,3 +665,5 @@ function computeOverallFreshness(states: FreshnessState[]): FreshnessState {
   if (states.some((s) => s === "stale")) return "stale";
   return "unavailable";
 }
+
+export const POST = protectedApi(handlePOST, {route:"scan",requests:30,receiptResponse:true});

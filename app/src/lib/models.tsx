@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { ModelOption } from "@openuidev/react-ui";
 
 export const DEFAULT_MODEL = "google/gemini-4-hydrogen-free";
@@ -5,16 +6,16 @@ export const DEFAULT_MODEL = "google/gemini-4-hydrogen-free";
 // Per-model { light, dark } logo pairs — the switcher swaps them by theme.
 const logo = {
   anthropic: {
-    light: <img src="/logos/anthropic-light.svg" alt="" />,
-    dark: <img src="/logos/anthropic-dark.svg" alt="" />,
+    light: <Image unoptimized width={20} height={20} src="/logos/anthropic-light.svg" alt="" />,
+    dark: <Image unoptimized width={20} height={20} src="/logos/anthropic-dark.svg" alt="" />,
   },
   openai: {
-    light: <img src="/logos/openai-light.svg" alt="" />,
-    dark: <img src="/logos/openai-dark.svg" alt="" />,
+    light: <Image unoptimized width={20} height={20} src="/logos/openai-light.svg" alt="" />,
+    dark: <Image unoptimized width={20} height={20} src="/logos/openai-dark.svg" alt="" />,
   },
   google: {
-    light: <img src="/logos/google-light.svg" alt="" />,
-    dark: <img src="/logos/google-dark.svg" alt="" />,
+    light: <Image unoptimized width={20} height={20} src="/logos/google-light.svg" alt="" />,
+    dark: <Image unoptimized width={20} height={20} src="/logos/google-dark.svg" alt="" />,
   },
 };
 

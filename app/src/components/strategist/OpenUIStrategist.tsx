@@ -16,6 +16,7 @@ export interface OpenUIStrategistProps {
   scan: NicheScanResult | null;
   marginOutput: MarginOutput | null;
   selectedSkuTitle?: string;
+  onSaveSelected?: () => Promise<boolean>;
   onUsageUpdate?: (usage: {
     inputTokens: number;
     outputTokens: number;
@@ -33,6 +34,7 @@ export function OpenUIStrategist({
   scan,
   marginOutput,
   selectedSkuTitle,
+  onSaveSelected,
   onUsageUpdate,
 }: OpenUIStrategistProps) {
   const [question, setQuestion] = useState("");
@@ -53,6 +55,7 @@ export function OpenUIStrategist({
   const [finishReason, setFinishReason] = useState<string | null>(null);
   const [lastPrompt, setLastPrompt] = useState("");
   const requestRef = useRef<AbortController | null>(null);
+  const [previewCode,setPreviewCode]=useState<string|null>(null);
   const [customCode, setCustomCode] = useState<string | null>(null);
   const lastValidCustomCodeRef = useRef<string | null>(null);
   const [renderErrors, setRenderErrors] = useState<string[]>([]);
@@ -75,10 +78,11 @@ export function OpenUIStrategist({
       totalActualCostUsd: scan.totalActualCostUsd,
       topPainPoints: scan.painThemes.slice(0, 2).map((p) => p.theme),
       topSourceUrl: scan.evidence[0]?.url,
+      canSave: Boolean(onSaveSelected),
     });
-  }, [scan, marginOutput, selectedSkuTitle]);
+  }, [scan, marginOutput, selectedSkuTitle, onSaveSelected]);
 
-  const activeCode = customCode || defaultGroundedCode;
+  const activeCode = previewCode || customCode || defaultGroundedCode;
 
   const toolProvider = useMemo(
     () => ({
@@ -90,12 +94,14 @@ export function OpenUIStrategist({
         });
         return res.json();
       },
+      list_watchlist: async () => {const res=await fetch("/api/watchlist");if(!res.ok)throw new Error("Watchlist unavailable");const data=await res.json();return {countLabel:String(data.items?.length??0)};},
+      save_selected: async () => {if(!onSaveSelected||!await onSaveSelected())throw new Error("Could not save selected SKU");return {saved:true};},
       fetch_wallet: async () => {
         const res = await fetch("/api/monid/wallet");
         return res.json();
       },
     }),
-    []
+    [onSaveSelected]
   );
 
   const askStrategist = useCallback(
@@ -103,6 +109,7 @@ export function OpenUIStrategist({
       const trimmed = promptText.trim();
       if (!trimmed) return;
       setLastPrompt(trimmed);
+      setPreviewCode(null);
       requestRef.current?.abort();
       const controller = new AbortController();
       requestRef.current = controller;
@@ -147,7 +154,7 @@ export function OpenUIStrategist({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             threadId: "local-session",
-            mode: "json",
+            mode: "strategist-stream",
             context: groundedContext,
             messages: [
               {
@@ -159,7 +166,7 @@ export function OpenUIStrategist({
           }),
         });
 
-        const data = (await res.json()) as {
+        type StrategistResult = {
           text?: string;
           sanitized?: string;
           grounding?: {
@@ -176,6 +183,15 @@ export function OpenUIStrategist({
           truncated?: boolean;
           error?: { message?: string };
         };
+
+        let data: StrategistResult = {};
+        if (res.ok && res.body && res.headers.get("content-type")?.includes("ndjson")) {
+          const reader=res.body.getReader();const decoder=new TextDecoder();let pending="";let finalReceived=false;
+          try {while(true){const {done,value}=await reader.read();if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split("\n");pending=lines.pop()??"";for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);if(event.type==="preview"&&typeof event.text==="string"&&!controller.signal.aborted)setPreviewCode(event.text);else if(event.type==="final"){data=event;finalReceived=true;}}}}finally{reader.releaseLock();}
+          if(!finalReceived)throw new Error("Strategist stream ended before validation.");
+          if(data.error)throw new Error(data.error.message||"Strategist stream failed.");
+        } else data=await res.json();
+        setPreviewCode(null);
 
         if (controller.signal.aborted) return;
         if (!res.ok) {
@@ -229,6 +245,7 @@ export function OpenUIStrategist({
             : "Failed to reach OpenUI strategist gateway."
         );
       } finally {
+        if (requestRef.current === controller) setPreviewCode(null);
         if (requestRef.current === controller && !controller.signal.aborted) setIsLoading(false);
       }
     },
@@ -289,11 +306,13 @@ export function OpenUIStrategist({
               setRenderErrors([]);
             }}
           >
-            <Renderer
+            <div inert={Boolean(previewCode)}><Renderer
+              isStreaming={Boolean(previewCode)}
               response={activeCode}
               library={trendforgeLibrary}
               toolProvider={toolProvider}
               onError={(errs) => {
+                if(previewCode)return;
                 if (errs.length > 0) {
                   setRenderErrors(errs.map((e) => e.message));
                   // Revert broken custom OpenUI Lang back to last valid screen (#1955/#1978)
@@ -304,7 +323,7 @@ export function OpenUIStrategist({
                   lastValidCustomCodeRef.current = customCode;
                 }
               }}
-            />
+            /></div>
           </ErrorBoundary>
         </div>
       ) : (

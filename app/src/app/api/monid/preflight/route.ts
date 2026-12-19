@@ -1,3 +1,4 @@
+import { protectedApi } from "@/lib/security/api-access";
 import { NextRequest, NextResponse } from "next/server";
 import type {
   MonidPreflightItem,
@@ -44,7 +45,7 @@ function getSpecForSource(source: PreflightSource): EndpointSpec | null {
   return null;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     let body: {
       sources?: PreflightSource[];
@@ -112,3 +113,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export const POST = protectedApi(handlePOST, {route:"preflight",requests:100});

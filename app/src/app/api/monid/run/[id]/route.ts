@@ -1,8 +1,9 @@
+import { protectedApi } from "@/lib/security/api-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getRunRecord } from "@/lib/monid/cache";
 import { pollRun } from "@/lib/monid/client";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -42,3 +43,5 @@ export async function GET(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export const GET = protectedApi(handleGET, {route:"poll",requests:120,receiptResponse:true});

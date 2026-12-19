@@ -1,4 +1,6 @@
 "use client";
+import Image from "next/image";
+
 
 import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
 
@@ -49,7 +51,7 @@ const ESTIMATED_COSTS: Record<
 
 function safeMediaUrl(url?: string): string | null {
   if (!url) return null;
-  if (/^\/generated\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(url)) return url;
+  if (/^\/(?:generated|api\/media)\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(url)) return url;
   if (/^data:(?:image\/(?:png|jpeg|webp|gif|avif)|audio\/(?:mpeg|wav|ogg|mp4|webm|aac|flac)|video\/(?:mp4|webm|quicktime));base64,[A-Za-z0-9+/=]+$/.test(url)) return url;
   return sanitizeHttpUrl(url) ?? null;
 }
@@ -291,7 +293,7 @@ export function CreativeCard({
               </div>
             ) : durableUrl ? (
               modality === "image" ? (
-                <img
+                <Image unoptimized width={640} height={190}
                   src={durableUrl}
                   alt={`Hero creative for ${skuTitle}`}
                   style={{

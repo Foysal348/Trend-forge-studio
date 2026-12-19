@@ -1,6 +1,8 @@
+import { protectedApi } from "@/lib/security/api-access";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { MarginInputSchema } from "@/lib/margin/schema";
 import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
 import {
   addWatchlistItem,
@@ -35,6 +37,7 @@ const CreateWatchlistSchema = z.object({
   niche: z.string().trim().min(1),
   skuId: z.string().trim().min(1),
   wholesaleListingId: z.string().trim().min(1).optional(),
+  marginAssumptions: MarginInputSchema.optional(),
   title: z.string().trim().min(1),
   retailPlatform: z.enum(["amazon", "tiktok_shop"]),
   matchStatus: MatchStatusSchema.default("MATCH_POSSIBLE"),
@@ -60,12 +63,12 @@ function normalizeSnapshot(
   };
 }
 
-export async function GET() {
+async function handleGET() {
   const items = await listWatchlist();
   return NextResponse.json({ items }, { status: 200 });
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   let rawBody: unknown;
   try {
     rawBody = await req.json();
@@ -103,6 +106,7 @@ export async function POST(req: Request) {
     niche: data.niche,
     skuId: data.skuId,
     wholesaleListingId: data.wholesaleListingId,
+    marginAssumptions: data.marginAssumptions,
     title: data.title,
     retailPlatform: data.retailPlatform,
     matchStatus: data.matchStatus,
@@ -116,7 +120,7 @@ export async function POST(req: Request) {
   return NextResponse.json({ item: saved }, { status: 201 });
 }
 
-export async function DELETE(req: Request) {
+async function handleDELETE(req: Request) {
   const { searchParams } = new URL(req.url);
   let id = searchParams.get("id")?.trim() ?? "";
 
@@ -148,3 +152,9 @@ export async function DELETE(req: Request) {
 
   return NextResponse.json({ deleted: true, id }, { status: 200 });
 }
+
+export const GET = protectedApi(handleGET, {route:"watchlist_read",requests:120});
+
+export const POST = protectedApi(handlePOST, {route:"watchlist_add",requests:60});
+
+export const DELETE = protectedApi(handleDELETE, {route:"watchlist_delete",requests:60});

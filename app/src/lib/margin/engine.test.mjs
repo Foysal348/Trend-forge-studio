@@ -461,44 +461,22 @@ describe("Audit regressions (zero network spend)", () => {
 });
 
 
-describe("Public Spend Guard (IP Rate Limit & Daily Cap)", async () => {
-  const {
-    checkPublicSpendGuard,
-    recordGlobalSpend,
-    resetGuardStateForTests,
-  } = await import("../security/rate-limit.ts");
-
-  it("enforces per-IP hourly throttling for non-localhost clients and blocks on global daily cap", () => {
-    resetGuardStateForTests();
-    const ip = "203.0.113.42";
-
-    assert.equal(
-      checkPublicSpendGuard({ ip, routeKey: "test_run", maxPerWindow: 2 }).allowed,
-      true
-    );
-    assert.equal(
-      checkPublicSpendGuard({ ip, routeKey: "test_run", maxPerWindow: 2 }).allowed,
-      true
-    );
-    const third = checkPublicSpendGuard({
-      ip,
-      routeKey: "test_run",
-      maxPerWindow: 2,
-    });
-    assert.equal(third.allowed, false);
-    assert.equal(third.status, 429);
-
-    // Global daily cap enforcement
-    recordGlobalSpend(1.5);
-    const overCap = checkPublicSpendGuard({
-      ip: "127.0.0.1",
-      routeKey: "test_cap",
-      maxPerWindow: 10,
-      estimatedSpendUsd: 0.05,
-    });
-    assert.equal(overCap.allowed, false);
-    assert.equal(overCap.status, 429);
-
-    resetGuardStateForTests();
+describe("Production access, durable quota, and receipt ledger", () => {
+  it("rejects forged/expired sessions, separates accounts, and atomically caps parallel reservations", async () => {
+    const fs=await import("node:fs/promises");const os=await import("node:os");const path=await import("node:path");
+    const {createSession,verifySession,checkPassword,runInWorkspace,workspaceDirectory}=await import("../security/workspace.mjs");
+    const {reserve,settle,journalReceipts,readLedger,verifyLedger}=await import("../security/quota.mjs");
+    const {addWatchlistItem,listWatchlist}=await import("../watchlist/store.ts");
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),"trendforge-quota-test-"));
+    const settings={TRENDFORGE_DATA_DIR:temp,TRENDFORGE_ACCESS_SECRET:"test-only-signing-secret",TRENDFORGE_ACCOUNTS_JSON:JSON.stringify({alice:"alice-test-passcode",bob:"bob-test-passcode"}),PUBLIC_DAILY_SPEND_CAP_USD:"1.5"};const old=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]));Object.assign(process.env,settings);
+    try {
+      assert.equal(checkPassword("alice-test-passcode","alice"),true);assert.equal(checkPassword("bob-test-passcode","alice"),false);
+      const token=createSession("alice");const alice=verifySession(token);const bob=verifySession(createSession("bob"));assert.ok(alice&&bob&&alice!==bob);assert.equal(verifySession(token+"bad"),null);assert.equal(verifySession(createSession("alice",Date.now()-8*86400000)),null);assert.equal(verifySession(createSession("alice")),alice);
+      const concurrent=await Promise.all([reserve(alice,"run",1,4),reserve(bob,"run",1,4)]);assert.equal(concurrent.filter(value=>value.allowed).length,1);await settle(concurrent.find(value=>value.allowed),0,true);const again=await reserve(bob,"run",1.5,4);assert.equal(again.allowed,true);await settle(again,0,false);assert.equal((await reserve(alice,"run",.01,4)).allowed,false);
+      const item={id:"item",skuId:"sku",niche:"test",title:"Test",retailPlatform:"amazon",matchStatus:"MATCH_CONFIRMED",createdAt:new Date().toISOString(),snapshots:[],latestDelta:null};
+      await runInWorkspace(alice,()=>addWatchlistItem(item));assert.equal((await runInWorkspace(alice,listWatchlist)).length,1);assert.equal((await runInWorkspace(bob,listWatchlist)).length,0);assert.notEqual(runInWorkspace(alice,workspaceDirectory),runInWorkspace(bob,workspaceDirectory));
+      const entries=await runInWorkspace(alice,()=>journalReceipts([{id:"r1",actualCostUsd:0},{id:"r2",actualCostUsd:0}]));assert.equal(verifyLedger(entries),true);assert.equal(verifyLedger([{...entries[0],actualCostUsd:1},entries[1]]),false);await runInWorkspace(alice,()=>journalReceipts([entries[0]]));assert.equal((await runInWorkspace(alice,readLedger)).length,2);assert.equal((await runInWorkspace(bob,readLedger)).length,0);
+    } finally { for(const [key,value] of Object.entries(old))if(value===undefined)delete process.env[key];else process.env[key]=value; if(path.dirname(temp)===os.tmpdir()&&path.basename(temp).startsWith("trendforge-quota-test-"))await fs.rm(temp,{recursive:true,force:true}); }
   });
+  it("validates nested provider schema fields before a provider run",async()=>{const {validateProviderFields}=await import("../monid/schema.mjs");const schema={type:"object",required:["items"],additionalProperties:false,properties:{items:{type:"array",minItems:1,items:{type:"object",required:["name"],properties:{name:{type:"string",minLength:1}}}}}};assert.deepEqual(validateProviderFields(schema,{items:[{name:"ok"}]}),[]);assert.ok(validateProviderFields(schema,{items:[{name:123}],extra:true}).length>=2);assert.ok(validateProviderFields(schema,{items:[]}).length);});
 });

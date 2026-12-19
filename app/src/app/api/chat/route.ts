@@ -1,3 +1,4 @@
+import { protectedApi } from "@/lib/security/api-access";
 import librarySpec from "@/generated/spec.json";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateSystemPrompt } from "@openuidev/lang-core";
@@ -157,7 +158,7 @@ async function normalizeMessages(
     }));
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const apiKey = process.env.THESYS_API_KEY;
   if (!apiKey) {
     return Response.json(
@@ -176,7 +177,7 @@ export async function POST(req: Request) {
     threadId?: string;
     model?: unknown;
     context?: unknown;
-    mode?: "stream" | "json";
+    mode?: "stream" | "json" | "strategist-stream";
   };
 
   try {
@@ -250,11 +251,33 @@ export async function POST(req: Request) {
     (mode !== "stream" &&
       Boolean(req.headers.get("accept")?.includes("application/json")));
 
-  if (wantsJson) {
+  if (wantsJson || mode === "strategist-stream") {
     const strategistSystem = `${TRENDFORGE_SYSTEM_RULES}
 Return OpenUI Lang using exactly these components (positional parameters):
-StrategistBoard(title, subtitle, [children]) as root; DecisionBanner(verdict, headline, summary, confidence); MetricTile(label, value, note, tone); InsightBullet(category, text, sourceUrl optional). All scalar arguments are quoted strings. Use line-oriented named assignments and only declared references.
+StrategistBoard(title, subtitle, [children]) as root; DecisionBanner(verdict, headline, summary, confidence); MetricTile(label, value, note, tone); InsightBullet(category, text, sourceUrl optional); WorkspaceAction(label, action, status optional) only for deliberate workspace action. All scalar arguments are quoted strings. Use line-oriented named assignments and only declared references.
 Observed workspace context: ${JSON.stringify(context ?? null).slice(0, 12000)}`;
+    if (mode === "strategist-stream") {
+      const encoder = new TextEncoder();
+      const result = streamText({ model:openai.chat(model),system:strategistSystem,messages:modelMessages,maxRetries:0,maxOutputTokens:2048,abortSignal:req.signal });
+      const stream = new ReadableStream<Uint8Array>({async start(controller){
+        const emit=(value:unknown)=>controller.enqueue(encoder.encode(JSON.stringify(value)+"\n"));
+        let raw="",lastPreview="";
+        try {
+          for await (const delta of result.textStream) {
+            raw+=delta;
+            if(raw.length>32000)break;
+            const boundary=raw.lastIndexOf("\n");
+            if(boundary<0)continue;
+            const preview=sanitizeOpenUILang(redactSecretText(raw.slice(0,boundary),[apiKey,process.env.MONID_API_KEY]));
+            if(preview!==lastPreview&&preview.startsWith("root =")&&validateGrounding(preview,{context,userQuestion:question.content}).grounded){lastPreview=preview;emit({type:"preview",text:preview});}
+          }
+          const text=sanitizeOpenUILang(redactSecretText(raw,[apiKey,process.env.MONID_API_KEY]));
+          const finishReason=await result.finishReason;const usage=await result.usage;
+          emit({type:"final",text,sanitized:text,grounding:validateGrounding(text,{context,userQuestion:question.content}),finishReason,truncated:raw.length>32000||finishReason!=="stop",usage});
+        } catch(error){emit({type:"final",error:{message:getFriendlyError(error).message}});} finally {controller.close();}
+      }});
+      return new Response(stream,{headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"}});
+    }
     const modelsToTry =
       model === FALLBACK_MODEL ? [model] : [model, FALLBACK_MODEL];
 
@@ -266,6 +289,7 @@ Observed workspace context: ${JSON.stringify(context ?? null).slice(0, 12000)}`;
           system: strategistSystem,
           messages: modelMessages,
           maxRetries: 0,
+          maxOutputTokens: 2048,
           abortSignal: req.signal,
         });
 
@@ -320,6 +344,7 @@ Observed workspace context: ${JSON.stringify(context ?? null).slice(0, 12000)}`;
       tools: localMode ? undefined : appTools,
       stopWhen: stepCountIs(5),
       maxRetries: 0,
+      maxOutputTokens: 2048,
       reasoning: "low",
       abortSignal: req.signal,
       onEnd: async ({ responseMessages }) => {
@@ -350,3 +375,5 @@ Observed workspace context: ${JSON.stringify(context ?? null).slice(0, 12000)}`;
 function badRequest(message: string): Response {
   return Response.json({ error: { message } }, { status: 400 });
 }
+
+export const POST = protectedApi(handlePOST, {route:"chat",requests:20});

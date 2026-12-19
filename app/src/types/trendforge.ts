@@ -42,6 +42,7 @@ export interface MonidPreflightItem {
   p95Ms?: number | null;
   inputWrapper: "queryParams" | "body";
   requiredFields: string[];
+  inputSchema?: Record<string, unknown>;
   checkedAt: string;
 }
 
@@ -303,6 +304,7 @@ export interface WatchlistItem {
   niche: string;
   skuId: string;
   wholesaleListingId?: string;
+  marginAssumptions?: MarginInput;
   title: string;
   retailPlatform: "amazon" | "tiktok_shop";
   matchStatus: MatchStatus;

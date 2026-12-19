@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+import { workspaceDirectory, withFileLock, atomicWrite } from "../security/workspace.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -8,16 +8,8 @@ import type {
   WatchlistSnapshot,
 } from "@/types/trendforge";
 
-const WATCHLIST_DIR = path.join(process.cwd(), "data");
-const WATCHLIST_FILE = path.join(WATCHLIST_DIR, "watchlist.json");
-let memoryStore: WatchlistFileShape | null = null;
-let mutationQueue = Promise.resolve();
-
-function mutate<T>(operation: () => Promise<T>): Promise<T> {
-  const result = mutationQueue.then(operation);
-  mutationQueue = result.then(() => undefined, () => undefined);
-  return result;
-}
+function watchlistFile() { return path.join(workspaceDirectory(), "watchlist.json"); }
+function mutate<T>(operation: () => Promise<T>): Promise<T> { return withFileLock(watchlistFile(),operation); }
 
 interface WatchlistFileShape {
   version: 1;
@@ -155,9 +147,8 @@ export function computeWatchlistDelta(
 }
 
 async function readStore(): Promise<WatchlistFileShape> {
-  if (memoryStore) return { ...memoryStore, items: [...memoryStore.items] };
   try {
-    const raw = await fs.readFile(WATCHLIST_FILE, "utf-8");
+    const raw = await fs.readFile(watchlistFile(), "utf-8");
     if (!raw.trim()) {
       return {
         version: 1,
@@ -187,9 +178,7 @@ async function readStore(): Promise<WatchlistFileShape> {
     }
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
-    if (code !== "ENOENT") {
-      console.error("[watchlist/store] Failed to read watchlist.json", code ?? "invalid content");
-    }
+    if (code !== "ENOENT") throw err;
   }
   return {
     version: 1,
@@ -204,16 +193,7 @@ async function writeStore(items: WatchlistItem[]): Promise<void> {
     updatedAt: new Date().toISOString(),
     items,
   };
-  const tmpPath = `${WATCHLIST_FILE}.${crypto.randomUUID().slice(0, 8)}.tmp`;
-  memoryStore = payload;
-  try {
-    await fs.mkdir(WATCHLIST_DIR, { recursive: true });
-    await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), "utf-8");
-    await fs.rename(tmpPath, WATCHLIST_FILE);
-  } catch {
-    await fs.unlink(tmpPath).catch(() => undefined);
-    // Serverless deployments have read-only application files; retain process-local state.
-  }
+  await atomicWrite(watchlistFile(),payload);
 }
 
 function hydrateItem(item: WatchlistItem): WatchlistItem {

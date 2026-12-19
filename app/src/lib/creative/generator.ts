@@ -3,6 +3,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import http from "node:http";
+import https from "node:https";
+import { validateProviderFields } from "../monid/schema.mjs";
+import { workspaceDirectory } from "../security/workspace.mjs";
 import { redactSecretText, sanitizeHttpUrl } from "../safe-url.mjs";
 import type {
   AdBrief,
@@ -15,7 +19,7 @@ import type {
 } from "@/types/trendforge";
 
 const MONID_BASE_URL = "https://api.monid.ai";
-const GENERATED_DIR = path.join(process.cwd(), "public", "generated");
+
 
 export interface GenerateCreativeInput {
   skuId: string;
@@ -447,16 +451,20 @@ async function fetchMedia(remoteUrl: string): Promise<Response | null> {
   let current = sanitizeHttpUrl(remoteUrl);
   for (let attempt = 0; current && attempt < 4; attempt++) {
     const url = new URL(current);
+    if (url.port && url.port !== "80" && url.port !== "443") return null;
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const addresses = await lookup(host, { all: true });
     if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) return null;
-    const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      await res.body?.cancel();
-      current = location ? sanitizeHttpUrl(new URL(location, url).href) : undefined;
-      continue;
-    }
+    const pinned = addresses[0];
+    const transport = url.protocol === "https:" ? https : http;
+    const res = await new Promise<Response>((resolve,reject)=>{
+      const request=transport.get(url,{lookup:(_host,options,callback)=>{if(options.all){callback(null,[pinned]);}else callback(null,pinned.address,pinned.family);},signal:AbortSignal.timeout(30000)}, incoming=>{
+        const chunks:Buffer[]=[];let size=0;
+        incoming.on("data",chunk=>{size+=chunk.length;if(size>MAX_MEDIA_BYTES){incoming.destroy(new Error("Media too large"));return;}chunks.push(chunk);});
+        incoming.on("error",reject);incoming.on("end",()=>{const headers=new Headers();for(const [key,value] of Object.entries(incoming.headers))if(typeof value==="string")headers.set(key,value);const status=incoming.statusCode??502;resolve(new Response(status===204||status===304?null:new Uint8Array(Buffer.concat(chunks)),{status,headers}));});
+      });request.on("error",reject);
+    });
+    if (res.status >= 300 && res.status < 400) { const location=res.headers.get("location");current=location?sanitizeHttpUrl(new URL(location,url).href):undefined;continue; }
     return res;
   }
   return null;
@@ -496,14 +504,10 @@ async function persistMediaLocally(params: {
   } else return null;
   if (!isValidMediaPayload(buffer, mime, params.defaultMime)) return null;
   const filename = `${sanitizeFilenameSegment(params.assetId)}.${extFromMime(mime, params.defaultExt)}`;
-  try {
-    if (process.env.VERCEL) throw new Error("Ephemeral deployment");
-    await fs.mkdir(GENERATED_DIR, { recursive: true });
-    await fs.writeFile(path.join(GENERATED_DIR, filename), buffer);
-    return { localUrl: `/generated/${filename}`, mimeType: mime };
-  } catch {
-    return { localUrl: `data:${mime};base64,${buffer.toString("base64")}`, mimeType: mime };
-  }
+  const directory=path.join(workspaceDirectory(),"media");
+  await fs.mkdir(directory,{recursive:true});
+  await fs.writeFile(path.join(directory,filename),buffer,{mode:0o600});
+  return {localUrl:`/api/media/${filename}`,mimeType:mime};
 }
 
 async function monidFetch(
@@ -569,9 +573,11 @@ function buildMediaInputPayload(
     } else if (propKeys.includes("prompt")) {
       fields.prompt = promptText;
     }
-    if (propKeys.includes("voice_id")) fields.voice_id = "21m00Tcm4TlvDq8ikWAM";
+    if (propKeys.includes("voice_id")) fields.voice_id = process.env.TRENDFORGE_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
   } else {
-    if (propKeys.includes("script")) {
+    if (propKeys.includes("video_inputs") && process.env.TRENDFORGE_AVATAR_ID && process.env.TRENDFORGE_VOICE_ID) {
+      fields.video_inputs = [{ character: { type:"avatar",avatar_id:process.env.TRENDFORGE_AVATAR_ID,avatar_style:"normal" }, voice:{type:"text",input_text:promptText,voice_id:process.env.TRENDFORGE_VOICE_ID} }];
+    } else if (propKeys.includes("script")) {
       fields.script = promptText;
     } else if (propKeys.includes("prompt")) {
       fields.prompt = promptText;
@@ -751,7 +757,8 @@ async function generateSingleMediaAsset(
     const fields = runInput[actualWrapper] as Record<string, unknown>;
     const schema = (inspection.input as Record<string, unknown> | undefined)?.[actualWrapper] as Record<string, unknown> | undefined;
     const missing = (Array.isArray(schema?.required) ? schema.required : []).filter((key) => typeof key === "string" && fields[key] === undefined);
-    if (missing.length) return makeFailure({ status: "BLOCKED", provider, endpoint, estimatedCostUsd, billingModel, error: `Required media fields are unavailable: ${missing.join(", ")}` });
+    const invalid=validateProviderFields(schema,fields);
+    if (missing.length || invalid.length) return makeFailure({ status: "BLOCKED", provider, endpoint, estimatedCostUsd, billingModel, error: `Media schema validation failed: ${[...missing,...invalid].join(", ")}` });
 
     const runRes = await monidFetch(
       apiKey,
