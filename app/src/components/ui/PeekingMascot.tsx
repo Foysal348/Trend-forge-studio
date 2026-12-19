@@ -58,7 +58,7 @@ export function PeekingMascot() {
       <div className="tf-mascot-travel">
         <div className="tf-mascot-pill">{scene.phase === 'flee' ? 'Eek! 💨' : scene.phrase}</div>
         <div className="tf-mascot-tilt">
-        <svg onMouseEnter={() => flee.current()} onPointerDown={() => flee.current()} className="tf-mascot-art" viewBox="0 0 260 270" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <svg onMouseEnter={() => flee.current()} onPointerDown={() => flee.current()} className="tf-mascot-art" viewBox="0 0 260 330" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id={`${id}-skin`} x1="80" y1="65" x2="200" y2="200" gradientUnits="userSpaceOnUse"><stop stopColor="#fff1cf"/><stop offset=".55" stopColor="#ffc48e"/><stop offset="1" stopColor="#e98159"/></linearGradient>
             <linearGradient id={`${id}-hair`} x1="140" y1="5" x2="155" y2="110" gradientUnits="userSpaceOnUse"><stop stopColor="#ffe38a"/><stop offset=".45" stopColor="#ff8a35"/><stop offset="1" stopColor="#f43f5e"/></linearGradient>
@@ -74,9 +74,9 @@ export function PeekingMascot() {
             <circle cx="82" cy="24" r="2.5" fill="#ff6b2c"/><circle cx="218" cy="13" r="2" fill="#ffd9a0"/>
           </g>
           <g className="tf-mascot-bob" strokeLinejoin="round" strokeLinecap="round">
-            <path d="M137 177 C105 176 83 201 83 233 L89 270 H260 V199 C230 179 204 176 190 177Z" fill={paint('hood')} stroke="#111622" strokeWidth="4"/>
-            <path d="M94 258 Q129 242 156 258 L174 270 H94Z" fill="#0e1420" opacity=".65"/>
-            <path d="M157 225 L157 270" stroke="#080c14" strokeWidth="2.5"/><path d="M160 227 L160 270" stroke="#667085" strokeOpacity=".35"/>
+            <path d="M137 177 C105 176 83 201 83 233 L92 340 H260 V199 C230 179 204 176 190 177Z" fill={paint('hood')} stroke="#111622" strokeWidth="4"/>
+            <path d="M94 258 Q129 242 156 258 L174 340 H94Z" fill="#0e1420" opacity=".65"/>
+            <path d="M157 225 L157 340" stroke="#080c14" strokeWidth="2.5"/><path d="M160 227 L160 340" stroke="#667085" strokeOpacity=".35"/>
             <path d="M164 229 h5 v8 h-5Z" fill="#aab3c2" stroke="#141a26" strokeWidth="1.5"/>
             <path d="M91 232 Q90 204 114 191" stroke="#06b6d4" strokeOpacity=".65" strokeWidth="2.5"/>
             <path d="M140 155 L137 185 Q156 207 180 184 L179 155" fill={paint('skin')} stroke="#a85b46" strokeWidth="3"/>
@@ -126,8 +126,8 @@ const css = `
 .tf-mascot-root{position:fixed;right:0;width:min(126px,26vw,21vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
 .tf-mascot-left{right:auto;left:0;--tf-mascot-dir:-1;}.tf-mascot-right{--tf-mascot-dir:1;}
 .tf-mascot-travel{position:relative;will-change:transform;}
-.tf-mascot-tilt{transform-origin:100% 92%;transform:translateX(26%) rotate(-34deg);}
-.tf-mascot-left .tf-mascot-tilt{transform-origin:0% 92%;transform:translateX(-26%) rotate(34deg);}
+.tf-mascot-tilt{transform-origin:100% 58%;transform:translateX(36%) rotate(-52deg);}
+.tf-mascot-left .tf-mascot-tilt{transform-origin:0% 58%;transform:translateX(-36%) rotate(52deg);}
 .tf-mascot-art{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 8px 12px #0009) drop-shadow(0 0 5px #ff6b2c38);pointer-events:none;}
 .tf-mascot-left .tf-mascot-art{transform:scaleX(-1);}
 .tf-mascot-pill{position:absolute;bottom:100%;right:8%;white-space:nowrap;padding:4px 9px;border:1px solid #ff6b2c66;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 10px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px #0007;}
