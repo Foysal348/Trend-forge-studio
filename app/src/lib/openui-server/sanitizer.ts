@@ -4,11 +4,58 @@
  * - #1925: Stray markdown triple-backtick fences around OpenUI Lang
  * - #1978: Model preamble commentary before the first OpenUI statement
  * - #1980: Unbounded response length / cyclic expansion guard
+ * - #1445: Raw tabs/newlines inside double-quoted string literals break parser
+ * - #1531: Incomplete trailing unicode escapes (\u[0-9a-fA-F]{0,3}) crash lexer
  */
 
 export const MAX_OPENUI_OUTPUT_CHARS = 32_000;
 
 const OPENUI_STATEMENT_REGEX = /^[A-Za-z_][A-Za-z0-9_]*\s*=\s*[A-Za-z_][A-Za-z0-9_]*\s*\(/;
+const INCOMPLETE_UNICODE_ESCAPE_REGEX = /(^|[^\\])\\u[0-9a-fA-F]{0,3}(?="|$)/g;
+
+/**
+ * Escapes raw tabs (\t) and raw newlines (\n, \r) inside double-quoted string literals (#1445).
+ */
+function escapeControlCharsInQuotedStrings(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (!inString) {
+      if (ch === '"') {
+        inString = true;
+      }
+      out += ch;
+      continue;
+    }
+
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+
+    if (ch === "\\") {
+      out += ch;
+      escaped = true;
+    } else if (ch === '"') {
+      out += ch;
+      inString = false;
+    } else if (ch === "\t") {
+      out += "\\t";
+    } else if (ch === "\n") {
+      out += "\\n";
+    } else if (ch === "\r") {
+      out += "\\n";
+    } else {
+      out += ch;
+    }
+  }
+
+  return out;
+}
 
 /**
  * Lightweight chunk-level normalization safe to run during streaming.
@@ -16,7 +63,8 @@ const OPENUI_STATEMENT_REGEX = /^[A-Za-z_][A-Za-z0-9_]*\s*=\s*[A-Za-z_][A-Za-z0-
 export function sanitizeOpenUIChunk(chunk: string): string {
   return chunk
     .replace(/[\u00A0\u202F\u2007]/g, " ")
-    .replace(/\uFEFF/g, "");
+    .replace(/\uFEFF/g, "")
+    .replace(INCOMPLETE_UNICODE_ESCAPE_REGEX, "$1");
 }
 
 /**
@@ -58,12 +106,21 @@ export function sanitizeOpenUILang(text: string): string {
     cleaned = lines.slice(firstStatementIdx).join("\n");
   }
 
-  // 4. Trim and cap length on a clean line boundary (#1980)
+  // 4. Escape raw tabs/newlines inside double-quoted literals (#1445)
+  //    and strip incomplete trailing unicode escapes (#1531)
+  cleaned = escapeControlCharsInQuotedStrings(cleaned).replace(
+    INCOMPLETE_UNICODE_ESCAPE_REGEX,
+    "$1",
+  );
+
+  // 5. Trim and cap length on a clean line boundary (#1980)
   cleaned = cleaned.trim();
   if (cleaned.length > MAX_OPENUI_OUTPUT_CHARS) {
     const truncated = cleaned.slice(0, MAX_OPENUI_OUTPUT_CHARS);
     const lastNewline = truncated.lastIndexOf("\n");
-    cleaned = (lastNewline > 0 ? truncated.slice(0, lastNewline) : truncated).trimEnd();
+    cleaned = (lastNewline > 0 ? truncated.slice(0, lastNewline) : truncated)
+      .trimEnd()
+      .replace(INCOMPLETE_UNICODE_ESCAPE_REGEX, "$1");
   }
 
   return cleaned;

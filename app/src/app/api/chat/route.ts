@@ -266,11 +266,25 @@ export async function POST(req: Request) {
         const sanitizedText = sanitizeOpenUILang(result.text);
         const grounding = validateGrounding(sanitizedText, context);
 
+        // openui#1078 + #1312: surface token usage, finishReason, and truncation flag
+        const usage = result.usage
+          ? {
+              inputTokens: result.usage.inputTokens ?? null,
+              outputTokens: result.usage.outputTokens ?? null,
+              totalTokens: result.usage.totalTokens ?? null,
+            }
+          : null;
+        const finishReason = result.finishReason ?? null;
+        const truncated = Boolean(finishReason && finishReason !== "stop");
+
         return Response.json(
           {
             text: sanitizedText,
             sanitized: sanitizedText,
             grounding,
+            usage,
+            finishReason,
+            truncated,
             model: candidateModel,
             threadId: resolvedThreadId,
             localMode,

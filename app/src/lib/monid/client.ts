@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import type {
   MonidBillingModel,
   MonidHealthStatus,
@@ -118,6 +118,9 @@ export function isEndpointWhitelisted(
   );
 }
 
+const SENSITIVE_FRAGMENT_REGEX =
+  /(token|key|secret|auth|sig|session|password)/i;
+
 export function sanitizeHttpUrl(url?: string | null): string | undefined {
   if (!url || typeof url !== "string") {
     return undefined;
@@ -129,12 +132,196 @@ export function sanitizeHttpUrl(url?: string | null): string | undefined {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      // monid#211: strip embedded credentials and sensitive URL fragments
+      parsed.username = "";
+      parsed.password = "";
+      if (parsed.hash && SENSITIVE_FRAGMENT_REGEX.test(parsed.hash)) {
+        parsed.hash = "";
+      }
       return parsed.toString();
     }
     return undefined;
   } catch {
     return undefined;
   }
+}
+
+export function coerceScalarQueryParams(
+  payload: Record<string, unknown>
+): Record<string, string | number | boolean> {
+  const result: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (typeof value === "string" || typeof value === "boolean") {
+      result[key] = value;
+    } else if (typeof value === "number") {
+      if (Number.isFinite(value)) {
+        result[key] = value;
+      }
+    } else if (Array.isArray(value)) {
+      const scalars = value
+        .filter(
+          (item) =>
+            typeof item === "string" ||
+            typeof item === "boolean" ||
+            (typeof item === "number" && Number.isFinite(item))
+        )
+        .map((item) => String(item));
+      if (scalars.length > 0) {
+        result[key] = scalars.join(",");
+      }
+    } else if (typeof value === "object") {
+      try {
+        result[key] = JSON.stringify(value);
+      } catch {
+        result[key] = String(value);
+      }
+    } else {
+      result[key] = String(value);
+    }
+  }
+  return result;
+}
+
+function safeFiniteCost(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+  return Number.isFinite(fallback) && fallback >= 0 ? fallback : 0;
+}
+
+let lastReceiptHash = "genesis";
+
+export function attachAuditReceiptHash(receipt: MonidReceipt): MonidReceipt {
+  const previousReceiptHash = receipt.previousReceiptHash ?? lastReceiptHash;
+  const estimatedCostUsd = safeFiniteCost(receipt.estimatedCostUsd, 0);
+  const actualCostUsd = safeFiniteCost(receipt.actualCostUsd, 0);
+  const payload = JSON.stringify({
+    runId: receipt.runId,
+    provider: receipt.provider,
+    endpoint: receipt.endpoint,
+    status: receipt.status,
+    estimatedCostUsd,
+    actualCostUsd,
+    capturedAt: receipt.capturedAt,
+    previousReceiptHash,
+  });
+  const envelopeHash = createHash("sha256").update(payload).digest("hex");
+  lastReceiptHash = envelopeHash;
+  return {
+    ...receipt,
+    estimatedCostUsd,
+    actualCostUsd,
+    previousReceiptHash,
+    envelopeHash,
+  };
+}
+
+function classifyMonidErrorCategory(params: {
+  status: MonidRunStatus;
+  errorMessage?: string;
+  providerHttpStatus?: number | null;
+  isNetworkError?: boolean;
+}): MonidReceipt["errorCategory"] {
+  const { status, errorMessage, providerHttpStatus, isNetworkError } = params;
+  if (
+    status === "COMPLETED" ||
+    status === "CREATED" ||
+    status === "RUNNING" ||
+    status === "CACHED"
+  ) {
+    return undefined;
+  }
+  if (status === "BLOCKED") {
+    return "budget_blocked";
+  }
+  if (isNetworkError) {
+    return "network";
+  }
+  const msg = (errorMessage ?? "").toLowerCase();
+  if (
+    msg.includes("[invalid_input]") ||
+    msg.includes("invalid_input") ||
+    msg.includes("schema") ||
+    msg.includes("validation") ||
+    msg.includes("required field") ||
+    msg.includes("queryparams")
+  ) {
+    return "schema_validation";
+  }
+  if (
+    status === "PROVIDER_ERROR" ||
+    (typeof providerHttpStatus === "number" && providerHttpStatus >= 400)
+  ) {
+    return "provider_error";
+  }
+  if (
+    msg.includes("network") ||
+    msg.includes("timed out") ||
+    msg.includes("timeout") ||
+    msg.includes("abort") ||
+    msg.includes("econn") ||
+    msg.includes("fetch failed")
+  ) {
+    return "network";
+  }
+  return "downstream_engine";
+}
+
+function finalizeReceipt(
+  receipt: MonidReceipt,
+  opts?: { isNetworkError?: boolean }
+): MonidReceipt {
+  const estimatedCostUsd = safeFiniteCost(receipt.estimatedCostUsd, 0);
+  const actualCostUsd = safeFiniteCost(receipt.actualCostUsd, 0);
+  const reconciliationStatus =
+    receipt.reconciliationStatus ??
+    (receipt.zeroBilledOnError
+      ? "zero_on_error"
+      : receipt.status === "COMPLETED" || receipt.status === "CACHED"
+        ? "settled"
+        : "unreconciled");
+  const errorCategory =
+    receipt.errorCategory ??
+    classifyMonidErrorCategory({
+      status: receipt.status,
+      errorMessage: receipt.errorMessage,
+      providerHttpStatus: receipt.providerHttpStatus,
+      isNetworkError: opts?.isNetworkError,
+    });
+
+  return attachAuditReceiptHash({
+    ...receipt,
+    estimatedCostUsd,
+    actualCostUsd,
+    reconciliationStatus,
+    ...(errorCategory ? { errorCategory } : {}),
+  });
+}
+
+function hasUnreconciledStatusMarker(raw: Record<string, unknown>): boolean {
+  const billing = toRecord(raw.billing);
+  const candidates = [
+    raw.status,
+    raw.billingStatus,
+    raw.settlementStatus,
+    raw.reconciliationStatus,
+    billing.status,
+    billing.settlementStatus,
+    billing.reconciliationStatus,
+  ];
+  return candidates.some((val) => {
+    if (typeof val !== "string") return false;
+    const upper = val.trim().toUpperCase();
+    return (
+      upper === "STOPPED_UNSETTLED" ||
+      upper === "UNRESOLVED" ||
+      upper === "UNSETTLED" ||
+      upper === "PENDING_SETTLEMENT"
+    );
+  });
 }
 
 function parseNumericString(raw: string): number {
@@ -592,22 +779,46 @@ function extractProviderPayload(raw: Record<string, unknown>): unknown {
 
 function extractActualCost(
   raw: Record<string, unknown>,
-  fallback: number
-): { amount: number; currency: string } {
+  fallback: number,
+  billingModel: MonidBillingModel = "UNKNOWN"
+): {
+  amount: number;
+  currency: string;
+  reconciliationStatus: "settled" | "unreconciled";
+} {
+  const safeFallback = safeFiniteCost(fallback, 0);
   const billing = toRecord(raw.billing);
   const price = toRecord(raw.price);
   const candidate =
     raw.actualCost ??
+    raw.settledCost ??
     raw.cost ??
     billing.cost ??
     billing.amount ??
     price.amount ??
     raw.chargedAmount;
 
+  const hasMarker = hasUnreconciledStatusMarker(raw);
+
   if (candidate === undefined || candidate === null) {
-    return { amount: fallback, currency: "USD" };
+    const isPaidEndpoint = billingModel !== "FREE" && safeFallback > 0;
+    return {
+      amount: safeFallback,
+      currency: "USD",
+      reconciliationStatus:
+        hasMarker || isPaidEndpoint ? "unreconciled" : "settled",
+    };
   }
-  return parsePriceAmount(candidate);
+  const parsed = parsePriceAmount(candidate);
+  const amount = safeFiniteCost(parsed.amount, safeFallback);
+  const isSuspiciousZeroOnPaid =
+    hasMarker ||
+    (typeof candidate === "number" && !Number.isFinite(candidate));
+  return {
+    amount,
+    currency: parsed.currency || "USD",
+    reconciliationStatus: isSuspiciousZeroOnPaid ? "unreconciled" : "settled",
+  };
 }
 
 function extractErrorMessage(raw: Record<string, unknown>): string | undefined {
@@ -655,7 +866,13 @@ function mapLifecycleStatus(
   if (upper === "RUNNING" || upper === "IN_PROGRESS" || upper === "PROCESSING") {
     return { status: "RUNNING", recognized: true };
   }
-  if (upper === "FAILED" || upper === "ERROR" || upper === "CANCELLED") {
+  if (
+    upper === "FAILED" ||
+    upper === "ERROR" ||
+    upper === "CANCELLED" ||
+    upper === "STOPPED_UNSETTLED" ||
+    upper === "UNRESOLVED"
+  ) {
     return { status: "FAILED", recognized: true };
   }
   if (upper === "TIMEOUT" || upper === "TIMED_OUT") {
@@ -676,6 +893,8 @@ export interface PollRunOptions {
   initialDelayMs?: number;
   maxDelayMs?: number;
   singleCheck?: boolean;
+  expectedProvider?: string;
+  expectedEndpoint?: string;
 }
 
 export interface PollRunResult {
@@ -692,17 +911,63 @@ export async function pollRun(
   const nowIso = new Date().toISOString();
 
   const baseSource = persisted?.source ?? "tiktok_shop";
-  const baseProvider = persisted?.provider ?? "unknown";
-  const baseEndpoint = persisted?.endpoint ?? "unknown";
-  const baseEstimated = persisted?.estimatedCostUsd ?? 0;
+  const baseProvider = persisted?.provider ?? options.expectedProvider ?? "unknown";
+  const baseEndpoint = persisted?.endpoint ?? options.expectedEndpoint ?? "unknown";
+  const baseEstimated = safeFiniteCost(persisted?.estimatedCostUsd, 0);
   const baseBilling = persisted?.billingModel ?? "UNKNOWN";
   const baseCurrency = persisted?.currency ?? "USD";
+
+  // monid#263: Verify caller-supplied expected metadata does not contradict persisted record
+  const expectedProvider =
+    (persisted?.provider && persisted.provider !== "unknown"
+      ? persisted.provider
+      : undefined) ?? options.expectedProvider?.trim();
+  const expectedEndpoint =
+    (persisted?.endpoint && persisted.endpoint !== "unknown"
+      ? persisted.endpoint
+      : undefined) ?? options.expectedEndpoint?.trim();
+
+  if (
+    persisted &&
+    ((options.expectedProvider &&
+      persisted.provider.toLowerCase() !==
+        options.expectedProvider.trim().toLowerCase()) ||
+      (options.expectedEndpoint &&
+        persisted.endpoint.toLowerCase() !==
+          options.expectedEndpoint.trim().toLowerCase()))
+  ) {
+    const errMsg = `Run ${runId} metadata mismatch against persisted record (${persisted.provider} ${persisted.endpoint}).`;
+    return {
+      data: null,
+      receipt: finalizeReceipt({
+        id: `rcpt_${randomUUID().slice(0, 8)}`,
+        runId,
+        requestId: persisted.requestId,
+        source: baseSource,
+        provider: baseProvider,
+        endpoint: baseEndpoint,
+        status: "PROVIDER_ERROR",
+        providerHttpStatus: null,
+        estimatedCostUsd: baseEstimated,
+        actualCostUsd: 0,
+        billingModel: baseBilling,
+        currency: baseCurrency,
+        elapsedMs: Date.now() - startedAt,
+        itemCount: 0,
+        cached: false,
+        capturedAt: nowIso,
+        errorMessage: errMsg,
+        zeroBilledOnError: true,
+        errorCategory: "downstream_engine",
+      }),
+    };
+  }
 
   const apiKey = getMonidApiKey();
   if (!apiKey) {
     return {
       data: null,
-      receipt: {
+      receipt: finalizeReceipt({
         id: `rcpt_${randomUUID().slice(0, 8)}`,
         runId,
         source: baseSource,
@@ -720,7 +985,7 @@ export async function pollRun(
         capturedAt: nowIso,
         errorMessage: "MONID_API_KEY is not configured on the server.",
         zeroBilledOnError: true,
-      },
+      }),
     };
   }
 
@@ -752,6 +1017,58 @@ export async function pollRun(
           ? raw.requestId
           : persisted?.requestId;
 
+      // monid#263: Verify polled response provider/endpoint matches persisted/expected metadata
+      const polledProvider =
+        typeof raw.provider === "string" && raw.provider.trim()
+          ? raw.provider.trim()
+          : undefined;
+      const polledEndpoint =
+        typeof raw.endpoint === "string" && raw.endpoint.trim()
+          ? raw.endpoint.trim()
+          : typeof raw.path === "string" && raw.path.trim()
+            ? raw.path.trim()
+            : undefined;
+      const providerMismatch =
+        Boolean(expectedProvider && polledProvider) &&
+        expectedProvider!.toLowerCase() !== polledProvider!.toLowerCase();
+      const endpointMismatch =
+        Boolean(expectedEndpoint && polledEndpoint) &&
+        expectedEndpoint!.toLowerCase() !== polledEndpoint!.toLowerCase();
+
+      if (okJson && (providerMismatch || endpointMismatch)) {
+        const errMsg = `Polled run ${runId} returned mismatched target (${polledProvider ?? "unknown"} ${polledEndpoint ?? "unknown"}) vs expected (${expectedProvider ?? "unknown"} ${expectedEndpoint ?? "unknown"}).`;
+        await updateRunRecord(runId, {
+          status: "PROVIDER_ERROR",
+          providerHttpStatus,
+          actualCostUsd: 0,
+          errorMessage: errMsg,
+        });
+        return {
+          data: null,
+          receipt: finalizeReceipt({
+            id: `rcpt_${randomUUID().slice(0, 8)}`,
+            runId,
+            requestId,
+            source: baseSource,
+            provider: baseProvider,
+            endpoint: baseEndpoint,
+            status: "PROVIDER_ERROR",
+            providerHttpStatus,
+            estimatedCostUsd: baseEstimated,
+            actualCostUsd: 0,
+            billingModel: baseBilling,
+            currency: baseCurrency,
+            elapsedMs: Date.now() - startedAt,
+            itemCount: 0,
+            cached: false,
+            capturedAt: new Date().toISOString(),
+            errorMessage: errMsg,
+            zeroBilledOnError: true,
+            errorCategory: "downstream_engine",
+          }),
+        };
+      }
+
       if (!res.ok) {
         const errMsg =
           extractErrorMessage(raw) ?? `Monid poll failed with HTTP ${res.status}`;
@@ -763,7 +1080,7 @@ export async function pollRun(
         });
         return {
           data: null,
-          receipt: {
+          receipt: finalizeReceipt({
             id: `rcpt_${randomUUID().slice(0, 8)}`,
             runId,
             requestId,
@@ -782,7 +1099,7 @@ export async function pollRun(
             capturedAt: new Date().toISOString(),
             errorMessage: errMsg,
             zeroBilledOnError: true,
-          },
+          }),
         };
       }
 
@@ -798,7 +1115,7 @@ export async function pollRun(
           });
           return {
             data: null,
-            receipt: {
+            receipt: finalizeReceipt({
               id: `rcpt_${randomUUID().slice(0, 8)}`,
               runId,
               requestId,
@@ -817,7 +1134,7 @@ export async function pollRun(
               capturedAt: new Date().toISOString(),
               errorMessage: errMsg,
               zeroBilledOnError: true,
-            },
+            }),
           };
         }
       } else {
@@ -825,7 +1142,7 @@ export async function pollRun(
       }
 
       if (status === "COMPLETED") {
-        const costInfo = extractActualCost(raw, baseEstimated);
+        const costInfo = extractActualCost(raw, baseEstimated, baseBilling);
         const payload = extractProviderPayload(raw);
         await updateRunRecord(runId, {
           status: "COMPLETED",
@@ -836,7 +1153,7 @@ export async function pollRun(
         });
         return {
           data: payload,
-          receipt: {
+          receipt: finalizeReceipt({
             id: `rcpt_${randomUUID().slice(0, 8)}`,
             runId,
             requestId,
@@ -853,7 +1170,8 @@ export async function pollRun(
             itemCount: 0,
             cached: false,
             capturedAt: new Date().toISOString(),
-          },
+            reconciliationStatus: costInfo.reconciliationStatus,
+          }),
         };
       }
 
@@ -863,20 +1181,26 @@ export async function pollRun(
         status === "TIMEOUT" ||
         status === "BLOCKED"
       ) {
+        const unreconciled = hasUnreconciledStatusMarker(raw);
         const errMsg =
           extractErrorMessage(raw) ??
-          (status === "PROVIDER_ERROR"
-            ? `Provider returned HTTP ${providerHttpStatus}`
-            : `Run ended with status ${status}`);
+          (unreconciled
+            ? `Run ended in unsettled billing state (${String(raw.status ?? "UNRESOLVED")})`
+            : status === "PROVIDER_ERROR"
+              ? `Provider returned HTTP ${providerHttpStatus}`
+              : `Run ended with status ${status}`);
+        const actualCostUsd = unreconciled
+          ? extractActualCost(raw, baseEstimated, baseBilling).amount
+          : 0;
         await updateRunRecord(runId, {
           status,
           providerHttpStatus,
-          actualCostUsd: 0,
+          actualCostUsd,
           errorMessage: errMsg,
         });
         return {
           data: null,
-          receipt: {
+          receipt: finalizeReceipt({
             id: `rcpt_${randomUUID().slice(0, 8)}`,
             runId,
             requestId,
@@ -886,7 +1210,7 @@ export async function pollRun(
             status,
             providerHttpStatus,
             estimatedCostUsd: baseEstimated,
-            actualCostUsd: 0,
+            actualCostUsd,
             billingModel: baseBilling,
             currency: baseCurrency,
             elapsedMs: Date.now() - startedAt,
@@ -894,8 +1218,9 @@ export async function pollRun(
             cached: false,
             capturedAt: new Date().toISOString(),
             errorMessage: errMsg,
-            zeroBilledOnError: true,
-          },
+            zeroBilledOnError: !unreconciled,
+            reconciliationStatus: unreconciled ? "unreconciled" : "zero_on_error",
+          }),
         };
       }
 
@@ -905,7 +1230,7 @@ export async function pollRun(
       if (options.singleCheck || attempt === maxAttempts - 1) {
         return {
           data: null,
-          receipt: {
+          receipt: finalizeReceipt({
             id: `rcpt_${randomUUID().slice(0, 8)}`,
             runId,
             requestId,
@@ -926,7 +1251,7 @@ export async function pollRun(
               ? undefined
               : "Timed out waiting for async Monid run to complete.",
             zeroBilledOnError: options.singleCheck ? undefined : true,
-          },
+          }),
         };
       }
 
@@ -945,25 +1270,28 @@ export async function pollRun(
         });
         return {
           data: null,
-          receipt: {
-            id: `rcpt_${randomUUID().slice(0, 8)}`,
-            runId,
-            source: baseSource,
-            provider: baseProvider,
-            endpoint: baseEndpoint,
-            status: "FAILED",
-            providerHttpStatus: null,
-            estimatedCostUsd: baseEstimated,
-            actualCostUsd: 0,
-            billingModel: baseBilling,
-            currency: baseCurrency,
-            elapsedMs: Date.now() - startedAt,
-            itemCount: 0,
-            cached: false,
-            capturedAt: new Date().toISOString(),
-            errorMessage: errMsg,
-            zeroBilledOnError: true,
-          },
+          receipt: finalizeReceipt(
+            {
+              id: `rcpt_${randomUUID().slice(0, 8)}`,
+              runId,
+              source: baseSource,
+              provider: baseProvider,
+              endpoint: baseEndpoint,
+              status: "FAILED",
+              providerHttpStatus: null,
+              estimatedCostUsd: baseEstimated,
+              actualCostUsd: 0,
+              billingModel: baseBilling,
+              currency: baseCurrency,
+              elapsedMs: Date.now() - startedAt,
+              itemCount: 0,
+              cached: false,
+              capturedAt: new Date().toISOString(),
+              errorMessage: errMsg,
+              zeroBilledOnError: true,
+            },
+            { isNetworkError: true }
+          ),
         };
       }
       await sleep(delayMs);
@@ -973,7 +1301,7 @@ export async function pollRun(
 
   return {
     data: null,
-    receipt: {
+    receipt: finalizeReceipt({
       id: `rcpt_${randomUUID().slice(0, 8)}`,
       runId,
       source: baseSource,
@@ -991,7 +1319,7 @@ export async function pollRun(
       capturedAt: new Date().toISOString(),
       errorMessage: "Polling exceeded max attempts.",
       zeroBilledOnError: true,
-    },
+    }),
   };
 }
 
@@ -1001,8 +1329,10 @@ export async function runMonidEndpoint(
   const startedAt = Date.now();
   const capturedAt = new Date().toISOString();
   const spec = findEndpointSpec(options.provider, options.endpoint);
-  const estimatedCostUsd =
-    options.estimatedCostUsd ?? spec?.fallbackEstimatedCostUsd ?? 0;
+  const estimatedCostUsd = safeFiniteCost(
+    options.estimatedCostUsd ?? spec?.fallbackEstimatedCostUsd,
+    0
+  );
   const billingModel =
     options.billingModel ?? spec?.fallbackBillingModel ?? "UNKNOWN";
   const localRunId = `local_${randomUUID().slice(0, 12)}`;
@@ -1012,7 +1342,7 @@ export async function runMonidEndpoint(
     return {
       ok: false,
       data: null,
-      receipt: {
+      receipt: finalizeReceipt({
         id: `rcpt_${randomUUID().slice(0, 8)}`,
         runId: localRunId,
         source: options.source,
@@ -1030,7 +1360,7 @@ export async function runMonidEndpoint(
         capturedAt,
         errorMessage: `Endpoint ${options.provider} ${options.endpoint} is not in the approved whitelist.`,
         zeroBilledOnError: true,
-      },
+      }),
     };
   }
 
@@ -1042,7 +1372,7 @@ export async function runMonidEndpoint(
     return {
       ok: false,
       data: null,
-      receipt: {
+      receipt: finalizeReceipt({
         id: `rcpt_${randomUUID().slice(0, 8)}`,
         runId: localRunId,
         source: options.source,
@@ -1060,7 +1390,7 @@ export async function runMonidEndpoint(
         capturedAt,
         errorMessage: `Estimated cost ($${estimatedCostUsd.toFixed(4)}) exceeds maxCost cap ($${options.maxCostUsd.toFixed(4)}).`,
         zeroBilledOnError: true,
-      },
+      }),
     };
   }
 
@@ -1069,7 +1399,7 @@ export async function runMonidEndpoint(
     return {
       ok: false,
       data: null,
-      receipt: {
+      receipt: finalizeReceipt({
         id: `rcpt_${randomUUID().slice(0, 8)}`,
         runId: localRunId,
         source: options.source,
@@ -1087,14 +1417,14 @@ export async function runMonidEndpoint(
         capturedAt,
         errorMessage: "MONID_API_KEY is not configured on the server.",
         zeroBilledOnError: true,
-      },
+      }),
     };
   }
 
-  // 3. Strict input wrapper (queryParams vs body per PR #424)
+  // 3. Strict input wrapper (queryParams vs body per PR #424 + scalar coercion per monid#400)
   const input =
     options.inputWrapper === "queryParams"
-      ? { queryParams: options.payload }
+      ? { queryParams: coerceScalarQueryParams(options.payload) }
       : { body: options.payload };
 
   const requestBody: Record<string, unknown> = {
@@ -1167,7 +1497,7 @@ export async function runMonidEndpoint(
         ok: false,
         data: null,
         raw,
-        receipt: {
+        receipt: finalizeReceipt({
           id: `rcpt_${randomUUID().slice(0, 8)}`,
           runId,
           requestId,
@@ -1186,7 +1516,7 @@ export async function runMonidEndpoint(
           capturedAt: new Date().toISOString(),
           errorMessage: errMsg,
           zeroBilledOnError: true,
-        },
+        }),
       };
     }
 
@@ -1208,7 +1538,10 @@ export async function runMonidEndpoint(
         requestId,
       });
 
-      const polled = await pollRun(runId);
+      const polled = await pollRun(runId, {
+        expectedProvider: options.provider,
+        expectedEndpoint: options.endpoint,
+      });
       return {
         ok: polled.receipt.status === "COMPLETED",
         data: polled.data,
@@ -1245,7 +1578,7 @@ export async function runMonidEndpoint(
         ok: false,
         data: null,
         raw,
-        receipt: {
+        receipt: finalizeReceipt({
           id: `rcpt_${randomUUID().slice(0, 8)}`,
           runId,
           requestId,
@@ -1264,7 +1597,7 @@ export async function runMonidEndpoint(
           capturedAt: new Date().toISOString(),
           errorMessage: errMsg,
           zeroBilledOnError: true,
-        },
+        }),
       };
     }
 
@@ -1291,7 +1624,7 @@ export async function runMonidEndpoint(
         ok: false,
         data: null,
         raw,
-        receipt: {
+        receipt: finalizeReceipt({
           id: `rcpt_${randomUUID().slice(0, 8)}`,
           runId,
           requestId,
@@ -1310,7 +1643,7 @@ export async function runMonidEndpoint(
           capturedAt: new Date().toISOString(),
           errorMessage: errMsg,
           zeroBilledOnError: true,
-        },
+        }),
       };
     }
 
@@ -1346,7 +1679,7 @@ export async function runMonidEndpoint(
           ok: false,
           data: null,
           raw,
-          receipt: {
+          receipt: finalizeReceipt({
             id: `rcpt_${randomUUID().slice(0, 8)}`,
             runId,
             requestId,
@@ -1365,7 +1698,7 @@ export async function runMonidEndpoint(
             capturedAt: new Date().toISOString(),
             errorMessage: errMsg,
             zeroBilledOnError: true,
-          },
+          }),
         };
       }
       await persistRunRecord({
@@ -1383,7 +1716,10 @@ export async function runMonidEndpoint(
         providerHttpStatus,
         requestId,
       });
-      const polled = await pollRun(runId);
+      const polled = await pollRun(runId, {
+        expectedProvider: options.provider,
+        expectedEndpoint: options.endpoint,
+      });
       return {
         ok: polled.receipt.status === "COMPLETED",
         data: polled.data,
@@ -1396,11 +1732,17 @@ export async function runMonidEndpoint(
     }
 
     if (status !== "COMPLETED") {
+      const unreconciled = hasUnreconciledStatusMarker(raw);
       const errMsg =
         extractErrorMessage(raw) ??
-        (status === "PROVIDER_ERROR"
-          ? `Provider returned HTTP ${providerHttpStatus}`
-          : `Run failed with status ${status}`);
+        (unreconciled
+          ? `Run ended in unsettled billing state (${String(raw.status ?? "UNRESOLVED")})`
+          : status === "PROVIDER_ERROR"
+            ? `Provider returned HTTP ${providerHttpStatus}`
+            : `Run failed with status ${status}`);
+      const actualCostUsd = unreconciled
+        ? extractActualCost(raw, estimatedCostUsd, billingModel).amount
+        : 0;
       await persistRunRecord({
         runId,
         source: options.source,
@@ -1408,7 +1750,7 @@ export async function runMonidEndpoint(
         endpoint: options.endpoint,
         status,
         estimatedCostUsd,
-        actualCostUsd: 0,
+        actualCostUsd,
         billingModel,
         currency: "USD",
         createdAt: capturedAt,
@@ -1421,7 +1763,7 @@ export async function runMonidEndpoint(
         ok: false,
         data: null,
         raw,
-        receipt: {
+        receipt: finalizeReceipt({
           id: `rcpt_${randomUUID().slice(0, 8)}`,
           runId,
           requestId,
@@ -1431,7 +1773,7 @@ export async function runMonidEndpoint(
           status,
           providerHttpStatus,
           estimatedCostUsd,
-          actualCostUsd: 0,
+          actualCostUsd,
           billingModel,
           currency: "USD",
           elapsedMs: Date.now() - startedAt,
@@ -1439,12 +1781,13 @@ export async function runMonidEndpoint(
           cached: false,
           capturedAt: new Date().toISOString(),
           errorMessage: errMsg,
-          zeroBilledOnError: true,
-        },
+          zeroBilledOnError: !unreconciled,
+          reconciliationStatus: unreconciled ? "unreconciled" : "zero_on_error",
+        }),
       };
     }
 
-    const costInfo = extractActualCost(raw, estimatedCostUsd);
+    const costInfo = extractActualCost(raw, estimatedCostUsd, billingModel);
     const payload = extractProviderPayload(raw);
 
     await persistRunRecord({
@@ -1467,7 +1810,7 @@ export async function runMonidEndpoint(
       ok: true,
       data: payload,
       raw,
-      receipt: {
+      receipt: finalizeReceipt({
         id: `rcpt_${randomUUID().slice(0, 8)}`,
         runId,
         requestId,
@@ -1484,7 +1827,8 @@ export async function runMonidEndpoint(
         itemCount: 0,
         cached: false,
         capturedAt: new Date().toISOString(),
-      },
+        reconciliationStatus: costInfo.reconciliationStatus,
+      }),
     };
   } catch (err) {
     clearTimeout(timer);
@@ -1501,25 +1845,28 @@ export async function runMonidEndpoint(
     return {
       ok: false,
       data: null,
-      receipt: {
-        id: `rcpt_${randomUUID().slice(0, 8)}`,
-        runId: localRunId,
-        source: options.source,
-        provider: options.provider,
-        endpoint: options.endpoint,
-        status,
-        providerHttpStatus: null,
-        estimatedCostUsd,
-        actualCostUsd: 0,
-        billingModel,
-        currency: "USD",
-        elapsedMs: Date.now() - startedAt,
-        itemCount: 0,
-        cached: false,
-        capturedAt: new Date().toISOString(),
-        errorMessage: errMsg,
-        zeroBilledOnError: true,
-      },
+      receipt: finalizeReceipt(
+        {
+          id: `rcpt_${randomUUID().slice(0, 8)}`,
+          runId: localRunId,
+          source: options.source,
+          provider: options.provider,
+          endpoint: options.endpoint,
+          status,
+          providerHttpStatus: null,
+          estimatedCostUsd,
+          actualCostUsd: 0,
+          billingModel,
+          currency: "USD",
+          elapsedMs: Date.now() - startedAt,
+          itemCount: 0,
+          cached: false,
+          capturedAt: new Date().toISOString(),
+          errorMessage: errMsg,
+          zeroBilledOnError: true,
+        },
+        { isNetworkError: true }
+      ),
     };
   }
 }

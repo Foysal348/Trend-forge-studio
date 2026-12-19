@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getRunRecord } from "@/lib/monid/cache";
 import { pollRun } from "@/lib/monid/client";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -16,7 +17,19 @@ export async function GET(
       );
     }
 
-    const result = await pollRun(runId, { singleCheck: true });
+    const queryProvider = req.nextUrl.searchParams.get("provider")?.trim() || undefined;
+    const queryEndpoint = req.nextUrl.searchParams.get("endpoint")?.trim() || undefined;
+    const persisted = await getRunRecord(runId);
+
+    // monid#263: Pass expected provider/endpoint metadata so pollRun enforces ownership & target match
+    const expectedProvider = queryProvider ?? persisted?.provider;
+    const expectedEndpoint = queryEndpoint ?? persisted?.endpoint;
+
+    const result = await pollRun(runId, {
+      singleCheck: true,
+      expectedProvider,
+      expectedEndpoint,
+    });
     return NextResponse.json({
       receipt: result.receipt,
       data: result.data,

@@ -66,6 +66,15 @@ export interface MonidReceipt {
   errorMessage?: string;
   zeroBilledOnError?: boolean;
   failoverFrom?: string;
+  reconciliationStatus?: "settled" | "unreconciled" | "zero_on_error";
+  envelopeHash?: string;
+  previousReceiptHash?: string;
+  errorCategory?:
+    | "schema_validation"
+    | "downstream_engine"
+    | "provider_error"
+    | "budget_blocked"
+    | "network";
 }
 
 export interface WalletBalance {
@@ -315,6 +324,8 @@ export interface AdBrief {
   cta: string;
   groundedPainPoints: string[];
   sourceEvidenceIds: string[];
+  trademarkRiskTerms?: string[];
+  trademarkNotice?: string;
 }
 
 export interface PersistedMediaAsset {

@@ -15,13 +15,22 @@ export interface CostReceiptProps {
   wallet?: WalletBalance | null;
   maxCostUsd: number;
   budgetBlocked?: boolean;
+  llmUsage?: {
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  } | null;
   isOpen: boolean;
   onToggle: () => void;
 }
 
+function safeCost(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 function formatPennyUsd(value: number): string {
-  if (!Number.isFinite(value)) return "$0.0000";
-  return `$${value.toFixed(4)}`;
+  const safe = safeCost(value);
+  return `$${safe.toFixed(4)}`;
 }
 
 function formatElapsed(ms: number): string {
@@ -93,20 +102,88 @@ export function CostReceipt({
   wallet = null,
   maxCostUsd,
   budgetBlocked = false,
+  llmUsage = null,
   isOpen,
   onToggle,
 }: CostReceiptProps) {
+  const safeMaxCostUsd = safeCost(maxCostUsd);
   const totalEstimatedUsd = receipts.reduce(
-    (sum, r) => sum + (Number.isFinite(r.estimatedCostUsd) ? r.estimatedCostUsd : 0),
+    (sum, r) => sum + safeCost(r.estimatedCostUsd),
     0
   );
   const totalActualUsd = receipts.reduce(
-    (sum, r) => sum + (Number.isFinite(r.actualCostUsd) ? r.actualCostUsd : 0),
+    (sum, r) => sum + safeCost(r.actualCostUsd),
     0
   );
+  const unreconciledCount = receipts.filter(
+    (r) => r.reconciliationStatus === "unreconciled"
+  ).length;
   const cachedCount = receipts.filter((r) => r.cached).length;
   const budgetPct =
-    maxCostUsd > 0 ? Math.min(100, (totalActualUsd / maxCostUsd) * 100) : 0;
+    safeMaxCostUsd > 0 ? Math.min(100, (totalActualUsd / safeMaxCostUsd) * 100) : 0;
+
+  const handleExportAuditJson = () => {
+    const exportedAt = new Date().toISOString();
+    const safeTimestamp = exportedAt.replace(/[:.]/g, "-");
+    const bundle = {
+      schemaVersion: "trendforge-audit-receipts/v1",
+      exportedAt,
+      maxCostUsd: safeMaxCostUsd,
+      totals: {
+        callCount: receipts.length,
+        cachedCount,
+        unreconciledCount,
+        estimatedCostUsd: Number(totalEstimatedUsd.toFixed(6)),
+        settledCostUsd: Number(totalActualUsd.toFixed(6)),
+      },
+      wallet: wallet
+        ? {
+            balanceUsd:
+              wallet.balanceUsd !== null && Number.isFinite(wallet.balanceUsd)
+                ? wallet.balanceUsd
+                : null,
+            currency: wallet.currency,
+            checkedAt: wallet.checkedAt,
+            lowBalance: wallet.lowBalance,
+          }
+        : null,
+      llmUsage: llmUsage
+        ? {
+            marginSimulatorTokens: 0,
+            strategistInputTokens: safeCost(llmUsage.inputTokens),
+            strategistOutputTokens: safeCost(llmUsage.outputTokens),
+            strategistTotalTokens: safeCost(llmUsage.totalTokens),
+          }
+        : { marginSimulatorTokens: 0 },
+      hashChain: receipts.map((r) => ({
+        id: r.id,
+        runId: r.runId,
+        source: r.source,
+        provider: r.provider,
+        endpoint: r.endpoint,
+        capturedAt: r.capturedAt,
+        envelopeHash: r.envelopeHash ?? null,
+        previousReceiptHash: r.previousReceiptHash ?? null,
+      })),
+      receipts: receipts.map((r) => ({
+        ...r,
+        estimatedCostUsd: safeCost(r.estimatedCostUsd),
+        actualCostUsd: safeCost(r.actualCostUsd),
+      })),
+    };
+
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `trendforge-audit-receipts-${safeTimestamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <section
@@ -185,7 +262,9 @@ export function CostReceipt({
           >
             Wallet:{" "}
             <strong>
-              {wallet && wallet.balanceUsd !== null
+              {wallet &&
+              wallet.balanceUsd !== null &&
+              Number.isFinite(wallet.balanceUsd)
                 ? `$${wallet.balanceUsd.toFixed(2)}`
                 : "—"}
             </strong>
@@ -205,7 +284,7 @@ export function CostReceipt({
             </strong>{" "}
             <span style={{ color: "var(--tf-muted, #94a3b8)" }}>
               (Est. {formatPennyUsd(totalEstimatedUsd)} / Cap $
-              {Number.isFinite(maxCostUsd) ? maxCostUsd.toFixed(2) : "0.00"})
+              {safeMaxCostUsd.toFixed(2)})
             </span>
           </span>
 
@@ -223,6 +302,43 @@ export function CostReceipt({
             {receipts.length} {receipts.length === 1 ? "call" : "calls"}
             {cachedCount > 0 ? ` · ${cachedCount} cached` : ""}
           </span>
+
+          {/* LLM Token Usage Pill (openui#1078) */}
+          <span
+            style={{
+              fontSize: "11.5px",
+              padding: "2px 9px",
+              borderRadius: "999px",
+              background: "rgba(16, 185, 129, 0.12)",
+              border: "1px solid rgba(16, 185, 129, 0.3)",
+              color: "var(--tf-green, #10b981)",
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            Margin: 0 LLM Tokens
+            {llmUsage && Number.isFinite(llmUsage.totalTokens)
+              ? ` · Strategist: ${Math.round(llmUsage.totalTokens).toLocaleString()} tokens`
+              : ""}
+          </span>
+
+          {/* Unreconciled warning pill (monid#264 + PR #418) */}
+          {unreconciledCount > 0 && (
+            <span
+              role="status"
+              style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                padding: "2px 8px",
+                borderRadius: "999px",
+                background: "rgba(245, 158, 11, 0.16)",
+                border: "1px solid rgba(245, 158, 11, 0.45)",
+                color: "var(--tf-amber, #f59e0b)",
+              }}
+            >
+              {unreconciledCount} Unreconciled
+            </span>
+          )}
 
           {/* BLOCKED badge */}
           {budgetBlocked && (
@@ -392,18 +508,53 @@ export function CostReceipt({
             </div>
           )}
 
-          {/* Receipts List */}
+          {/* Receipts List Header + Export Audit Receipt JSON (monid#41) */}
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.06em",
-              color: "var(--tf-muted, #94a3b8)",
-              marginBottom: "8px",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              marginBottom: "10px",
             }}
           >
-            Settled Monid Call Receipts ({receipts.length})
+            <div
+              style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                color: "var(--tf-muted, #94a3b8)",
+              }}
+            >
+              Settled Monid Call Receipts ({receipts.length})
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportAuditJson}
+              disabled={receipts.length === 0}
+              aria-label="Export Audit Receipt JSON"
+              style={{
+                padding: "5px 10px",
+                borderRadius: "8px",
+                border: "1px solid rgba(6, 182, 212, 0.35)",
+                background:
+                  receipts.length === 0
+                    ? "rgba(148, 163, 184, 0.08)"
+                    : "rgba(6, 182, 212, 0.12)",
+                color:
+                  receipts.length === 0
+                    ? "var(--tf-muted, #94a3b8)"
+                    : "var(--tf-cyan, #06b6d4)",
+                fontSize: "11.5px",
+                fontWeight: 600,
+                cursor: receipts.length === 0 ? "not-allowed" : "pointer",
+              }}
+            >
+              Export Audit Receipt JSON
+            </button>
           </div>
 
           {receipts.length === 0 ? (
@@ -432,9 +583,12 @@ export function CostReceipt({
                   receipt.status === "PROVIDER_ERROR" ||
                   receipt.status === "TIMEOUT" ||
                   receipt.status === "BLOCKED";
+                const isUnreconciled =
+                  receipt.reconciliationStatus === "unreconciled";
                 const showZeroBilled =
-                  receipt.zeroBilledOnError ||
-                  (isErrorStatus && receipt.actualCostUsd === 0);
+                  !isUnreconciled &&
+                  (receipt.zeroBilledOnError ||
+                    (isErrorStatus && safeCost(receipt.actualCostUsd) === 0));
 
                 return (
                   <div
@@ -545,9 +699,26 @@ export function CostReceipt({
                         <span style={{ color: "var(--tf-muted, #94a3b8)" }}>
                           →
                         </span>
-                        <strong style={{ color: "var(--tf-green, #10b981)" }}>
-                          Actual: {formatPennyUsd(receipt.actualCostUsd)}
-                        </strong>
+                        {isUnreconciled ? (
+                          <span
+                            role="status"
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              padding: "2px 8px",
+                              borderRadius: "999px",
+                              background: "rgba(245, 158, 11, 0.16)",
+                              border: "1px solid rgba(245, 158, 11, 0.45)",
+                              color: "var(--tf-amber, #f59e0b)",
+                            }}
+                          >
+                            Unreconciled — Check Wallet
+                          </span>
+                        ) : (
+                          <strong style={{ color: "var(--tf-green, #10b981)" }}>
+                            Actual: {formatPennyUsd(receipt.actualCostUsd)}
+                          </strong>
+                        )}
                       </div>
                     </div>
 
@@ -576,6 +747,22 @@ export function CostReceipt({
                             {receipt.runId}
                           </code>
                         </span>
+                        {receipt.envelopeHash && (
+                          <span
+                            title={`SHA-256 envelope hash: ${receipt.envelopeHash}${receipt.previousReceiptHash ? ` (prev: ${receipt.previousReceiptHash.slice(0, 8)})` : ""}`}
+                            style={{
+                              padding: "1px 6px",
+                              borderRadius: "6px",
+                              background: "rgba(99, 102, 241, 0.12)",
+                              border: "1px solid rgba(99, 102, 241, 0.28)",
+                              color: "#a5b4fc",
+                              fontFamily: "var(--tf-font-mono, monospace)",
+                              fontSize: "10.5px",
+                            }}
+                          >
+                            sha256: {receipt.envelopeHash.slice(0, 8)}
+                          </span>
+                        )}
                         <span>Model: {receipt.billingModel}</span>
                         <span>Latency: {formatElapsed(receipt.elapsedMs)}</span>
                         <span>Items: {receipt.itemCount}</span>

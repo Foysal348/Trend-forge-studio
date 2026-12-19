@@ -47,12 +47,20 @@ const FILTER_OPTIONS: Array<SourcePlatform | "all"> = [
   "reddit",
 ];
 
-/** Strictly validates http:// or https:// URLs (guards openui#1962 & #1827). */
+/** Strictly validates http:// or https:// URLs and strips credentials / sensitive fragments (guards openui#1962, #1827, monid#211). */
 function getSafeHttpUrl(rawUrl: string): { safeUrl: string; host: string } | null {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return null;
+    }
+    parsed.username = "";
+    parsed.password = "";
+    if (
+      parsed.hash &&
+      /(?:token|key|secret|auth|sig)/i.test(parsed.hash)
+    ) {
+      parsed.hash = "";
     }
     return {
       safeUrl: parsed.toString(),

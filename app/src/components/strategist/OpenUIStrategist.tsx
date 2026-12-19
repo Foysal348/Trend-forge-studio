@@ -16,6 +16,11 @@ export interface OpenUIStrategistProps {
   scan: NicheScanResult | null;
   marginOutput: MarginOutput | null;
   selectedSkuTitle?: string;
+  onUsageUpdate?: (usage: {
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  }) => void;
 }
 
 const QUICK_PROMPTS = [
@@ -28,6 +33,7 @@ export function OpenUIStrategist({
   scan,
   marginOutput,
   selectedSkuTitle,
+  onUsageUpdate,
 }: OpenUIStrategistProps) {
   const [question, setQuestion] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -38,6 +44,14 @@ export function OpenUIStrategist({
     checkedNumbers: number;
     summary: string;
   } | null>(null);
+  const [usage, setUsage] = useState<{
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  } | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [finishReason, setFinishReason] = useState<string | null>(null);
+  const lastPromptRef = useRef<string>("");
   const [customCode, setCustomCode] = useState<string | null>(null);
   const lastValidCustomCodeRef = useRef<string | null>(null);
   const [renderErrors, setRenderErrors] = useState<string[]>([]);
@@ -92,9 +106,12 @@ export function OpenUIStrategist({
     async (promptText: string) => {
       const trimmed = promptText.trim();
       if (!trimmed) return;
+      lastPromptRef.current = trimmed;
       setIsLoading(true);
       setApiError(null);
       setAiResponse(null);
+      setTruncated(false);
+      setFinishReason(null);
 
       const groundedContext = scan
         ? {
@@ -150,6 +167,13 @@ export function OpenUIStrategist({
             checkedNumbers: number;
             summary: string;
           };
+          usage?: {
+            inputTokens?: number;
+            outputTokens?: number;
+            totalTokens?: number;
+          };
+          finishReason?: string;
+          truncated?: boolean;
           error?: { message?: string };
         };
 
@@ -162,6 +186,24 @@ export function OpenUIStrategist({
         if (data.grounding) {
           setGrounding(data.grounding);
         }
+
+        if (data.usage) {
+          const inputTokens = Number.isFinite(data.usage.inputTokens)
+            ? (data.usage.inputTokens as number)
+            : 0;
+          const outputTokens = Number.isFinite(data.usage.outputTokens)
+            ? (data.usage.outputTokens as number)
+            : 0;
+          const totalTokens = Number.isFinite(data.usage.totalTokens)
+            ? (data.usage.totalTokens as number)
+            : inputTokens + outputTokens;
+          const normalizedUsage = { inputTokens, outputTokens, totalTokens };
+          setUsage(normalizedUsage);
+          onUsageUpdate?.(normalizedUsage);
+        }
+
+        setFinishReason(data.finishReason ?? null);
+        setTruncated(data.truncated === true);
 
         const replyText = (data.sanitized || data.text || "").trim();
         if (
@@ -184,20 +226,32 @@ export function OpenUIStrategist({
         setIsLoading(false);
       }
     },
-    [scan, marginOutput, selectedSkuTitle]
+    [scan, marginOutput, selectedSkuTitle, onUsageUpdate]
   );
 
   return (
     <section className="tf-card" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
             <span className="tf-badge" style={{ background: "rgba(6,182,212,0.15)", color: "var(--tf-cyan, #06b6d4)", border: "1px solid rgba(6,182,212,0.35)" }}>
               @openuidev/react-lang
             </span>
             <span className="tf-badge" style={{ background: "rgba(16,185,129,0.12)", color: "var(--tf-green, #10b981)" }}>
               Anti-Hallucination Guard (#959)
             </span>
+            {usage && (
+              <span
+                className="tf-badge tf-num"
+                style={{
+                  background: "rgba(99,102,241,0.14)",
+                  border: "1px solid rgba(99,102,241,0.35)",
+                  color: "#c7d2fe",
+                }}
+              >
+                {usage.inputTokens.toLocaleString()} in + {usage.outputTokens.toLocaleString()} out ({usage.totalTokens.toLocaleString()} tokens)
+              </span>
+            )}
           </div>
           <h2 style={{ fontSize: "1.12rem", fontWeight: 700, marginTop: "0.35rem" }}>
             OpenUI Live Renderer
@@ -319,6 +373,44 @@ export function OpenUIStrategist({
         {apiError ? (
           <div style={{ fontSize: "0.84rem", color: "var(--tf-red, #f43f5e)" }}>
             {apiError}
+          </div>
+        ) : null}
+
+        {truncated ? (
+          <div
+            role="alert"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "0.6rem",
+              padding: "0.65rem 0.9rem",
+              borderRadius: "10px",
+              background: "rgba(245, 158, 11, 0.14)",
+              border: "1px solid rgba(245, 158, 11, 0.45)",
+              color: "#fcd34d",
+              fontSize: "0.82rem",
+              fontWeight: 600,
+            }}
+          >
+            <span>
+              ⚠ Response truncated{finishReason ? ` (${finishReason})` : ""} — Retry
+            </span>
+            <button
+              type="button"
+              className="tf-btn-ghost"
+              disabled={isLoading || !lastPromptRef.current}
+              onClick={() => void askStrategist(lastPromptRef.current)}
+              style={{
+                padding: "4px 10px",
+                fontSize: "0.78rem",
+                borderColor: "rgba(245, 158, 11, 0.5)",
+                color: "#fde68a",
+              }}
+            >
+              Retry
+            </button>
           </div>
         ) : null}
 

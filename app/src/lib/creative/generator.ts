@@ -67,6 +67,62 @@ const MEDIA_CONFIGS: Record<"image" | "voice" | "video", MediaProviderConfig> = 
   },
 };
 
+const TRADEMARK_NOTICE =
+  "US USPTO automated trademark screening is not yet in Monid's catalog (#88); verify brand rights before running paid ads.";
+
+const KNOWN_TRADEMARK_BRANDS = [
+  "NutriBullet",
+  "BlendJet",
+  "Stanley",
+  "Dyson",
+  "Theragun",
+  "Apple",
+  "Nike",
+  "Lego",
+  "Ninja",
+  "Yeti",
+  "Cricut",
+  "Hydro Flask",
+  "Keurig",
+  "Vitamix",
+  "GoPro",
+  "Bose",
+  "Sony",
+  "Samsung",
+  "Instant Pot",
+  "Owala",
+] as const;
+
+/**
+ * Lightweight trademark/brand risk detector (monid#88).
+ * Flags ® / ™ marks and well-known consumer brands before paid ad spend.
+ */
+export function detectTrademarkRisks(text: string): string[] {
+  if (!text || typeof text !== "string") {
+    return [];
+  }
+
+  const found = new Set<string>();
+
+  const symbolMatches = text.matchAll(/([A-Za-z0-9][A-Za-z0-9-]*\s*)?[®™]/g);
+  for (const match of symbolMatches) {
+    const token = match[0]?.trim();
+    if (token) {
+      found.add(token);
+    }
+  }
+
+  for (const brand of KNOWN_TRADEMARK_BRANDS) {
+    const escaped = brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`\\b${escaped}\\b`, "i");
+    if (regex.test(text)) {
+      found.add(brand);
+    }
+  }
+
+  return Array.from(found);
+}
+
 function cleanSentence(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
@@ -129,11 +185,26 @@ export function buildGroundedAdBrief(input: GenerateCreativeInput): AdBrief {
     "Direct visual demonstration of setup, usage, and cleanup in real time",
   ];
 
+  const trademarkText = [
+    input.skuTitle,
+    input.niche,
+    ...(input.sellingPoints ?? []),
+    ...input.painThemes.map((t) => t.theme),
+  ].join(" ");
+  const trademarkRiskTerms = detectTrademarkRisks(trademarkText);
+
   const claimsToAvoid = [
     "No fabricated reviews, fake star ratings, or invented 'viral #1 bestseller' badges",
     "No guaranteed-profit, overnight-results, or unverified medical/clinical claims",
     "No fake countdown timers, artificial scarcity, or unverified before/after edits",
     "No hiding pack size, unit count, or compatibility limits",
+    ...(trademarkRiskTerms.length > 0
+      ? [
+          `Brand/trademark risk detected (${trademarkRiskTerms.join(", ")}): do not use protected brand names or ®/™ marks in ad copy, headlines, or targeting without authorization`,
+        ]
+      : [
+          "Do not reference third-party trademarked brand names or ®/™ marks without verifying brand rights",
+        ]),
   ];
 
   const groundedPainPoints = topThemes.map(
@@ -151,6 +222,8 @@ export function buildGroundedAdBrief(input: GenerateCreativeInput): AdBrief {
     cta: `Inspect full ${title} specs and compare before you buy`,
     groundedPainPoints,
     sourceEvidenceIds: input.evidenceIds,
+    trademarkRiskTerms,
+    trademarkNotice: TRADEMARK_NOTICE,
   };
 }
 

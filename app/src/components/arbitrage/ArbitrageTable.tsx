@@ -48,11 +48,21 @@ function sanitizeUrl(url?: string): string | null {
   }
 }
 
+function toFiniteNumberOrNull(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim() !== "") {
+    const parsed = Number(v);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 function renderUnitPriceCell(
   unitPriceUsd: number | null,
   listing: NormalizedListing | null
 ) {
-  if (unitPriceUsd === null || !Number.isFinite(unitPriceUsd)) {
+  const safeUnitPrice = toFiniteNumberOrNull(unitPriceUsd);
+  if (safeUnitPrice === null) {
     return (
       <div className="tf-stack-sm" style={{ gap: 4 }}>
         <span className="tf-badge tf-badge--rose" style={{ width: "fit-content" }}>
@@ -65,8 +75,8 @@ function renderUnitPriceCell(
     );
   }
 
-  const packCount = listing?.packCount ?? 1;
-  const totalPrice = listing?.priceUsd ?? null;
+  const packCount = Math.max(1, Math.round(toFiniteNumberOrNull(listing?.packCount) ?? 1));
+  const totalPrice = toFiniteNumberOrNull(listing?.priceUsd);
 
   return (
     <div className="tf-stack-sm" style={{ gap: 3 }}>
@@ -74,7 +84,7 @@ function renderUnitPriceCell(
         className="tf-num"
         style={{ fontSize: 15, fontWeight: 700, color: "var(--tf-text)" }}
       >
-        ${unitPriceUsd.toFixed(2)}
+        ${safeUnitPrice.toFixed(2)}
         <span
           style={{
             fontSize: 11,
@@ -91,7 +101,7 @@ function renderUnitPriceCell(
           style={{ fontSize: 11, color: "#a78bfa" }}
           title="Unit-price normalized by pack count"
         >
-          {packCount}-pack → ${unitPriceUsd.toFixed(2)}/unit
+          {packCount}-pack → ${safeUnitPrice.toFixed(2)}/unit
           {totalPrice !== null ? ` ($${totalPrice.toFixed(2)} total)` : ""}
         </span>
       )}
@@ -226,8 +236,12 @@ export function ArbitrageTable({
                   const retailUrl = sanitizeUrl(row.retailListing.url);
                   const wholesaleUrl = sanitizeUrl(row.wholesaleListing?.url);
 
+                  const safeConfidence = toFiniteNumberOrNull(row.matchConfidence) ?? 0;
+                  const safeMoq = toFiniteNumberOrNull(row.moq);
+                  const safeGrossSpreadUsd = toFiniteNumberOrNull(row.grossSpreadUsd);
+                  const safeGrossSpreadPct = toFiniteNumberOrNull(row.grossSpreadPct);
                   const spreadPositive =
-                    row.grossSpreadUsd !== null && row.grossSpreadUsd > 0;
+                    safeGrossSpreadUsd !== null && safeGrossSpreadUsd > 0;
 
                   return (
                     <React.Fragment key={row.id}>
@@ -254,7 +268,7 @@ export function ArbitrageTable({
                               <span className={matchMeta.badgeClass}>
                                 {matchMeta.label} ·{" "}
                                 <span className="tf-num">
-                                  {Math.round(row.matchConfidence)}%
+                                  {Math.round(safeConfidence)}%
                                 </span>
                               </span>
                               <span className="tf-badge tf-badge--muted">
@@ -324,16 +338,15 @@ export function ArbitrageTable({
                               marginTop: 4,
                             }}
                           >
-                            {row.moq !== null && row.moq > 0
-                              ? `MOQ: ${row.moq} units`
+                            {safeMoq !== null && safeMoq > 0
+                              ? `MOQ: ${Math.round(safeMoq)} units`
                               : "MOQ: Unknown"}
                           </div>
                         </td>
 
                         {/* Gross Spread */}
                         <td>
-                          {row.grossSpreadUsd === null ||
-                          !Number.isFinite(row.grossSpreadUsd) ? (
+                          {safeGrossSpreadUsd === null ? (
                             <span className="tf-badge tf-badge--rose">
                               Unknown
                             </span>
@@ -347,23 +360,22 @@ export function ArbitrageTable({
                                 }`}
                                 style={{ fontSize: 15, fontWeight: 700 }}
                               >
-                                {row.grossSpreadUsd >= 0 ? "+" : "-"}$
-                                {Math.abs(row.grossSpreadUsd).toFixed(2)}
+                                {safeGrossSpreadUsd >= 0 ? "+" : "-"}$
+                                {Math.abs(safeGrossSpreadUsd).toFixed(2)}
                               </span>
-                              {row.grossSpreadPct !== null &&
-                                Number.isFinite(row.grossSpreadPct) && (
-                                  <span
-                                    className="tf-mono"
-                                    style={{
-                                      fontSize: 11.5,
-                                      color: spreadPositive
-                                        ? "#34d399"
-                                        : "#fb7185",
-                                    }}
-                                  >
-                                    {row.grossSpreadPct.toFixed(1)}% gross
-                                  </span>
-                                )}
+                              {safeGrossSpreadPct !== null && (
+                                <span
+                                  className="tf-mono"
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: spreadPositive
+                                      ? "#34d399"
+                                      : "#fb7185",
+                                  }}
+                                >
+                                  {safeGrossSpreadPct.toFixed(1)}% gross
+                                </span>
+                              )}
                             </div>
                           )}
                         </td>

@@ -17,6 +17,7 @@ export interface CreativeCardProps {
   pack: CreativePack | null;
   loadingModality?: CreativeModality | null;
   walletBalanceUsd?: number | null;
+  restoredFromCache?: boolean;
   onGenerate: (modalities: CreativeModality[], confirmedPaid: boolean) => void;
 }
 
@@ -120,6 +121,7 @@ export function CreativeCard({
   pack,
   loadingModality = null,
   walletBalanceUsd = null,
+  restoredFromCache = false,
   onGenerate,
 }: CreativeCardProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -453,9 +455,27 @@ export function CreativeCard({
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
-            Creative Studio
-          </h2>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
+            <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
+              Creative Studio
+            </h2>
+            {restoredFromCache && pack && (
+              <span
+                role="status"
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  padding: "3px 9px",
+                  borderRadius: "999px",
+                  background: "rgba(6, 182, 212, 0.14)",
+                  border: "1px solid rgba(6, 182, 212, 0.38)",
+                  color: "var(--tf-cyan, #06b6d4)",
+                }}
+              >
+                Already Generated · Reload-Safe (#1542)
+              </span>
+            )}
+          </div>
           <p
             style={{
               margin: "4px 0 0",
@@ -680,6 +700,56 @@ export function CreativeCard({
 
         {pack?.brief ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            {/* Brand / Trademark Risk Banner (monid#88) */}
+            {pack.brief.trademarkRiskTerms &&
+              pack.brief.trademarkRiskTerms.length > 0 && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: "11px 14px",
+                    borderRadius: "10px",
+                    background: "rgba(245, 158, 11, 0.12)",
+                    border: "1px solid rgba(245, 158, 11, 0.42)",
+                    color: "#fde68a",
+                    fontSize: "12.5px",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      color: "var(--tf-amber, #f59e0b)",
+                      marginBottom: "4px",
+                    }}
+                  >
+                    ⚠ Brand / Trademark Risk (#88)
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: pack.brief.trademarkNotice ? "6px" : 0 }}>
+                    {pack.brief.trademarkRiskTerms.map((term, idx) => (
+                      <span
+                        key={`tm-${idx}-${term}`}
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          background: "rgba(245, 158, 11, 0.2)",
+                          border: "1px solid rgba(245, 158, 11, 0.45)",
+                          color: "#fcd34d",
+                        }}
+                      >
+                        {term}
+                      </span>
+                    ))}
+                  </div>
+                  {pack.brief.trademarkNotice && (
+                    <div style={{ color: "var(--tf-text, #f1f5f9)", opacity: 0.9 }}>
+                      {pack.brief.trademarkNotice}
+                    </div>
+                  )}
+                </div>
+              )}
+
             <div
               style={{
                 display: "grid",

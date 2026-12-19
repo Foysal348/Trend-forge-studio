@@ -140,8 +140,18 @@ const ORIGIN_META: Record<ValueOrigin, { label: string; badgeClass: string }> = 
   unknown: { label: "Unknown", badgeClass: "tf-badge tf-badge--rose" },
 };
 
+function toFiniteNumberOrNull(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim() !== "") {
+    const parsed = Number(v);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const safe = toFiniteNumberOrNull(n) ?? 0;
+  return Math.round(safe * 100) / 100;
 }
 
 function buildScenario(
@@ -305,9 +315,11 @@ function computeLocalMarginPreview(input: MarginInput): MarginOutput {
   };
 }
 
-function formatMoney(n: number): string {
-  const sign = n < 0 ? "-" : "";
-  return `${sign}$${Math.abs(n).toFixed(2)}`;
+function formatMoney(n: unknown): string {
+  const safe = toFiniteNumberOrNull(n);
+  if (safe === null) return "N/A";
+  const sign = safe < 0 ? "-" : "";
+  return `${sign}$${Math.abs(safe).toFixed(2)}`;
 }
 
 export function MarginSliders({
@@ -394,24 +406,23 @@ export function MarginSliders({
 
   // Interactive SVG CPA Sensitivity Curve geometry
   const chart = useMemo(() => {
-    const pts = (output.sensitivityPoints ?? []).filter(
-      (p) =>
-        Number.isFinite(p.adCpaUsd) && Number.isFinite(p.profitPerUnitUsd)
-    );
+    const pts = (output.sensitivityPoints ?? [])
+      .map((p) => {
+        const adCpaUsd = toFiniteNumberOrNull(p.adCpaUsd);
+        const profitPerUnitUsd = toFiniteNumberOrNull(p.profitPerUnitUsd);
+        if (adCpaUsd === null || profitPerUnitUsd === null) return null;
+        return { adCpaUsd, profitPerUnitUsd };
+      })
+      .filter((p): p is { adCpaUsd: number; profitPerUnitUsd: number } => p !== null);
     const width = 540;
     const height = 190;
     const pad = { top: 18, right: 20, bottom: 28, left: 48 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
-    const safeInputCpa = Number.isFinite(input.adCpaUsd)
-      ? Math.max(0, input.adCpaUsd)
-      : 0;
-    const safeCurrentProfit = Number.isFinite(
-      output.base.contributionProfitPerUnitUsd
-    )
-      ? output.base.contributionProfitPerUnitUsd
-      : 0;
+    const safeInputCpa = Math.max(0, toFiniteNumberOrNull(input.adCpaUsd) ?? 0);
+    const safeCurrentProfit =
+      toFiniteNumberOrNull(output.base.contributionProfitPerUnitUsd) ?? 0;
 
     const maxCpa = Math.max(
       1,
@@ -438,13 +449,11 @@ export function MarginSliders({
 
     // Break-even CPA (profit = 0)
     const rawBreakEven =
-      output.base.sellingPriceUsd -
-      output.base.landedUnitCostUsd -
-      output.base.totalFeesPerUnitUsd -
-      output.base.expectedReturnCostPerUnitUsd;
-    const breakEvenCpa = Number.isFinite(rawBreakEven)
-      ? Math.max(0, round2(rawBreakEven))
-      : 0;
+      (toFiniteNumberOrNull(output.base.sellingPriceUsd) ?? 0) -
+      (toFiniteNumberOrNull(output.base.landedUnitCostUsd) ?? 0) -
+      (toFiniteNumberOrNull(output.base.totalFeesPerUnitUsd) ?? 0) -
+      (toFiniteNumberOrNull(output.base.expectedReturnCostPerUnitUsd) ?? 0);
+    const breakEvenCpa = Math.max(0, round2(rawBreakEven));
     const breakEvenX =
       breakEvenCpa >= 0 && breakEvenCpa <= maxCpa ? xOf(breakEvenCpa) : null;
 
@@ -632,9 +641,10 @@ export function MarginSliders({
                   output.base.profitable ? "tf-text-emerald" : "tf-text-rose"
                 }`}
               >
-                {output.base.contributionMarginPct !== null
-                  ? `${output.base.contributionMarginPct.toFixed(1)}%`
-                  : "N/A"}
+                {(() => {
+                  const pct = toFiniteNumberOrNull(output.base.contributionMarginPct);
+                  return pct !== null ? `${pct.toFixed(1)}%` : "N/A";
+                })()}
               </span>
             </div>
 
@@ -648,9 +658,10 @@ export function MarginSliders({
             <div className="tf-kpi-tile">
               <span className="tf-kpi-label">Break-Even ROAS</span>
               <span className="tf-kpi-value tf-num tf-text-cyan">
-                {output.base.breakEvenRoas !== null
-                  ? `${output.base.breakEvenRoas.toFixed(2)}x`
-                  : "N/A"}
+                {(() => {
+                  const roas = toFiniteNumberOrNull(output.base.breakEvenRoas);
+                  return roas !== null ? `${roas.toFixed(2)}x` : "N/A";
+                })()}
               </span>
             </div>
 
@@ -717,15 +728,19 @@ export function MarginSliders({
                     <div className="tf-between">
                       <span>Margin</span>
                       <span className="tf-mono">
-                        {sc.contributionMarginPct !== null
-                          ? `${sc.contributionMarginPct.toFixed(1)}%`
-                          : "N/A"}
+                        {(() => {
+                          const pct = toFiniteNumberOrNull(sc.contributionMarginPct);
+                          return pct !== null ? `${pct.toFixed(1)}%` : "N/A";
+                        })()}
                       </span>
                     </div>
                     <div className="tf-between">
                       <span>ROI</span>
                       <span className="tf-mono">
-                        {sc.roiPct !== null ? `${sc.roiPct.toFixed(1)}%` : "N/A"}
+                        {(() => {
+                          const roi = toFiniteNumberOrNull(sc.roiPct);
+                          return roi !== null ? `${roi.toFixed(1)}%` : "N/A";
+                        })()}
                       </span>
                     </div>
                     <div className="tf-between">
@@ -758,12 +773,16 @@ export function MarginSliders({
                   </strong>
                 </p>
               </div>
-              {hoveredPoint && (
-                <span className="tf-badge tf-badge--cyan tf-mono">
-                  CPA ${hoveredPoint.adCpaUsd.toFixed(2)} →{" "}
-                  {formatMoney(hoveredPoint.profitPerUnitUsd)}/unit
-                </span>
-              )}
+              {hoveredPoint && (() => {
+                const cpa = toFiniteNumberOrNull(hoveredPoint.adCpaUsd);
+                if (cpa === null) return null;
+                return (
+                  <span className="tf-badge tf-badge--cyan tf-mono">
+                    CPA ${cpa.toFixed(2)} →{" "}
+                    {formatMoney(hoveredPoint.profitPerUnitUsd)}/unit
+                  </span>
+                );
+              })()}
             </div>
 
             <svg
@@ -845,22 +864,21 @@ export function MarginSliders({
 
               {/* Interactive points */}
               {(output.sensitivityPoints ?? []).map((pt, idx) => {
-                if (
-                  !Number.isFinite(pt.adCpaUsd) ||
-                  !Number.isFinite(pt.profitPerUnitUsd)
-                ) {
+                const cpa = toFiniteNumberOrNull(pt.adCpaUsd);
+                const profit = toFiniteNumberOrNull(pt.profitPerUnitUsd);
+                if (cpa === null || profit === null) {
                   return null;
                 }
-                const cx = chart.xOf(pt.adCpaUsd);
-                const cy = chart.yOf(pt.profitPerUnitUsd);
+                const cx = chart.xOf(cpa);
+                const cy = chart.yOf(profit);
                 const isHovered = hoverIdx === idx;
                 return (
                   <circle
-                    key={`${idx}-${pt.adCpaUsd}`}
+                    key={`${idx}-${cpa}`}
                     cx={cx}
                     cy={cy}
                     r={isHovered ? 5.5 : 3}
-                    fill={pt.profitPerUnitUsd >= 0 ? "#10b981" : "#f43f5e"}
+                    fill={profit >= 0 ? "#10b981" : "#f43f5e"}
                     stroke="#090b10"
                     strokeWidth="1.2"
                     style={{ cursor: "pointer" }}

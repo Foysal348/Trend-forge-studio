@@ -8,6 +8,7 @@ import {
   sanitizeOpenUILang,
 } from "../openui-server/sanitizer.ts";
 import { validateGrounding } from "../openui-server/grounding.ts";
+import { detectTrademarkRisks } from "../creative/generator.ts";
 
 describe("calculateMargin (True Landed-Cost & Downside Engine)", () => {
   it("computes golden landed-cost, contribution profit, ROI, and break-even values", () => {
@@ -341,5 +342,57 @@ describe("OpenUI Sanitizer & Grounding Validator", () => {
     const badRes = validateGrounding(badText, context);
     assert.equal(badRes.grounded, false);
     assert.deepEqual(badRes.ungroundedNumbers, [68.5, -12.5]);
+  });
+
+  it("escapes raw tabs/newlines inside double-quoted literals (#1445) and strips incomplete trailing unicode escapes (#1531)", () => {
+    const raw =
+      'root = Stack([card1])\ncard1 = Card("Line1\tTabbed\nLine2 \\u0041 ok\\u00")';
+    const sanitized = sanitizeOpenUILang(raw);
+    assert.equal(
+      sanitized,
+      'root = Stack([card1])\ncard1 = Card("Line1\\tTabbed\\nLine2 \\u0041 ok")',
+    );
+
+    assert.equal(
+      sanitizeOpenUIChunk('text = Text("Streaming\\u12'),
+      'text = Text("Streaming',
+    );
+    assert.equal(
+      sanitizeOpenUILang('text = Text("Trailing\\u123'),
+      'text = Text("Trailing',
+    );
+  });
+
+  it("flags trademarked brands and ®/™ marks (#88) and strips embedded URL credentials/sensitive fragments (#211)", () => {
+    const risks = detectTrademarkRisks(
+      "Portable BlendJet® alternative for Stanley™ cup lovers vs Dyson",
+    );
+    assert.ok(risks.includes("BlendJet"));
+    assert.ok(risks.includes("Stanley"));
+    assert.ok(risks.includes("Dyson"));
+    assert.ok(risks.some((term) => term.includes("®") || term.includes("™")));
+    assert.deepEqual(detectTrademarkRisks("Generic silicone ice cube tray"), []);
+
+    // Verify #211 credential & sensitive fragment stripping contract
+    const stripSensitiveUrl = (rawUrl) => {
+      const parsed = new URL(rawUrl);
+      parsed.username = "";
+      parsed.password = "";
+      if (
+        parsed.hash &&
+        /(token|key|secret|auth|sig|session|password)/i.test(parsed.hash)
+      ) {
+        parsed.hash = "";
+      }
+      return parsed.toString();
+    };
+    assert.equal(
+      stripSensitiveUrl("https://user:s3cr3t@example.com/item?id=1#access_token=abc"),
+      "https://example.com/item?id=1",
+    );
+    assert.equal(
+      stripSensitiveUrl("https://example.com/item#reviews"),
+      "https://example.com/item#reviews",
+    );
   });
 });

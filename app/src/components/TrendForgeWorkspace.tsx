@@ -62,6 +62,8 @@ type WorkspaceTab =
   | "watchlist"
   | "strategist";
 
+const PERSISTED_STATE_KEY = "trendforge_persisted_state_v1";
+
 const SUGGESTED_NICHES = [
   "portable blender",
   "mini thermal printer",
@@ -219,6 +221,14 @@ export default function TrendForgeWorkspace() {
   const [refreshingWatchId, setRefreshingWatchId] = useState<string | null>(null);
 
   const [creativePack, setCreativePack] = useState<CreativePack | null>(null);
+  const [restoredCreativeFromCache, setRestoredCreativeFromCache] =
+    useState<boolean>(false);
+  const [persistedReceipts, setPersistedReceipts] = useState<MonidReceipt[]>([]);
+  const [llmUsage, setLlmUsage] = useState<{
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  } | null>(null);
   const [loadingModality, setLoadingModality] = useState<CreativeModality | null>(null);
 
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -230,6 +240,7 @@ export default function TrendForgeWorkspace() {
   const scanAbortRef = useRef<AbortController | null>(null);
   const userSelectedSkuRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  const hasHydratedStorageRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -304,12 +315,57 @@ export default function TrendForgeWorkspace() {
     void runPreflight();
   }, [loadWallet, loadWatchlist, runPreflight]);
 
-  // All receipts across scan + creative pack (deduplicated by id)
+  // Restore persisted creativePack + receipts on mount (openui#1542 reload-safety)
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(PERSISTED_STATE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          creativePack?: CreativePack | null;
+          allReceipts?: MonidReceipt[];
+        };
+        if (
+          parsed.creativePack &&
+          typeof parsed.creativePack === "object" &&
+          parsed.creativePack.brief
+        ) {
+          setCreativePack(parsed.creativePack);
+          setRestoredCreativeFromCache(true);
+        }
+        if (Array.isArray(parsed.allReceipts) && parsed.allReceipts.length > 0) {
+          setPersistedReceipts(parsed.allReceipts);
+        }
+      }
+    } catch {
+      // Ignore malformed or unavailable localStorage
+    } finally {
+      hasHydratedStorageRef.current = true;
+    }
+  }, []);
+
+  // All receipts across persisted history + scan + creative pack (deduplicated by id)
   const allReceipts: MonidReceipt[] = useMemo(() => {
     const base = scan?.receipts ?? [];
     const creative = creativePack?.receipts ?? [];
-    return dedupeById([...base, ...creative]);
-  }, [scan, creativePack]);
+    return dedupeById([...persistedReceipts, ...base, ...creative]);
+  }, [persistedReceipts, scan, creativePack]);
+
+  // Persist creativePack + allReceipts to localStorage (openui#1542)
+  useEffect(() => {
+    if (!hasHydratedStorageRef.current) return;
+    try {
+      window.localStorage.setItem(
+        PERSISTED_STATE_KEY,
+        JSON.stringify({
+          creativePack,
+          allReceipts,
+          savedAt: new Date().toISOString(),
+        })
+      );
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [creativePack, allReceipts]);
 
   const totalSpentUsd = useMemo(
     () =>
@@ -334,6 +390,7 @@ export default function TrendForgeWorkspace() {
       setHostError(null);
       setIsScanning(true);
       setCreativePack(null);
+      setRestoredCreativeFromCache(false);
       setActiveTab("radar");
       const started = Date.now();
       setScanElapsedMs(0);
@@ -584,6 +641,7 @@ export default function TrendForgeWorkspace() {
     setSelectedSku((prev) => {
       if (prev?.id !== row.id) {
         setCreativePack(null);
+        setRestoredCreativeFromCache(false);
       }
       return row;
     });
@@ -726,6 +784,7 @@ export default function TrendForgeWorkspace() {
             receipts: [...prev.receipts, ...(data.receipts ?? [])],
           };
         });
+        setRestoredCreativeFromCache(false);
         void loadWallet();
         showToast("Creative asset pipeline updated.");
       } catch (err) {
@@ -992,6 +1051,7 @@ export default function TrendForgeWorkspace() {
             wallet={wallet}
             maxCostUsd={maxCostUsd}
             budgetBlocked={scan?.budgetBlocked}
+            llmUsage={llmUsage}
             isOpen={receiptOpen}
             onToggle={() => setReceiptOpen((v) => !v)}
           />
@@ -1051,9 +1111,40 @@ export default function TrendForgeWorkspace() {
             </>
           ) : null}
 
+          {/* ACTIVE TAB CONTENT WITH SMOOTH REVEAL (openui#751) */}
+          <div key={activeTab} className="tf-reveal">
           {/* SCREEN 1: OPPORTUNITY RADAR */}
           {activeTab === "radar" ? (
-            !scan && isScanning ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+              {/* Marketplace Coverage Badges (monid#140) */}
+              <div
+                aria-label="Marketplace coverage status"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  background: "rgba(17, 22, 34, 0.72)",
+                  border: "1px solid var(--tf-border, rgba(255,255,255,0.08))",
+                  fontSize: "12px",
+                }}
+              >
+                <span style={{ color: "var(--tf-muted, #94a3b8)", fontWeight: 600 }}>
+                  Marketplace Coverage
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+                  <span className="tf-badge tf-badge--emerald">TikTok ✓</span>
+                  <span className="tf-badge tf-badge--emerald">Amazon ✓</span>
+                  <span className="tf-badge tf-badge--emerald">1688 ✓</span>
+                  <span className="tf-badge tf-badge--emerald">Reddit ✓</span>
+                  <span className="tf-badge tf-badge--amber">Shopee (pending #140)</span>
+                </div>
+              </div>
+
+            {!scan && isScanning ? (
               <RadarSkeleton />
             ) : !scan ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -1207,7 +1298,8 @@ export default function TrendForgeWorkspace() {
                   </button>
                 </div>
               </div>
-            )
+            )}
+            </div>
           ) : null}
 
           {/* SCREEN 2: MATCH & ARBITRAGE MATRIX */}
@@ -1264,6 +1356,7 @@ export default function TrendForgeWorkspace() {
                 pack={creativePack}
                 loadingModality={loadingModality}
                 walletBalanceUsd={wallet?.balanceUsd ?? null}
+                restoredFromCache={restoredCreativeFromCache}
                 onGenerate={(modalities, confirmedPaid) =>
                   void handleGenerateCreative(modalities, confirmedPaid)
                 }
@@ -1291,8 +1384,10 @@ export default function TrendForgeWorkspace() {
               scan={scan}
               marginOutput={marginOutput}
               selectedSkuTitle={activeSkuTitle}
+              onUsageUpdate={setLlmUsage}
             />
           ) : null}
+          </div>
 
           {/* EVIDENCE PANEL DRAWER */}
           {evidenceOpen ? (
