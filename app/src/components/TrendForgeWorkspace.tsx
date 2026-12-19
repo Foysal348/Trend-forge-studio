@@ -54,6 +54,8 @@ import type {
   WatchlistItem,
 } from "@/types/trendforge";
 
+import { computeHeatScore, matchListingsForArbitrage } from "@/lib/matcher/identity-matcher";
+
 type WorkspaceTab =
   | "radar"
   | "arbitrage"
@@ -115,14 +117,7 @@ function mergeScanWaves(
   const listings = dedupeById([...fastWave.listings, ...amazonWave.listings]);
   const receipts = dedupeById([...fastWave.receipts, ...amazonWave.receipts]);
   const evidence = dedupeById([...fastWave.evidence, ...amazonWave.evidence]);
-  const arbitrageRows = dedupeById([
-    ...fastWave.arbitrageRows,
-    ...amazonWave.arbitrageRows,
-  ]).sort((a, b) => (b.grossSpreadPct ?? -999) - (a.grossSpreadPct ?? -999));
-  const needsReviewRows = dedupeById([
-    ...fastWave.needsReviewRows,
-    ...amazonWave.needsReviewRows,
-  ]);
+  const { arbitrageRows, needsReviewRows } = matchListingsForArbitrage(listings);
   const totalEstimatedCostUsd = Number(
     receipts
       .reduce(
@@ -140,35 +135,14 @@ function mergeScanWaves(
       .toFixed(6)
   );
 
-  // Re-blend heat score slightly higher if Amazon confirmed strong demand
-  const amazonCount = amazonWave.sources.amazon?.count ?? 0;
-  const blendedDemand = Math.min(
-    100,
-    Math.round(
-      (fastWave.heatScore.demandScore * 0.6) +
-        (amazonCount > 0 ? Math.min(100, 45 + amazonCount * 0.5) * 0.4 : fastWave.heatScore.demandScore * 0.4)
-    )
-  );
-  const blendedTotal = Math.min(
-    100,
-    Math.round(
-      blendedDemand * 0.35 +
-        fastWave.heatScore.marginScore * 0.3 +
-        fastWave.heatScore.competitionScore * 0.15 +
-        fastWave.heatScore.painOpportunityScore * 0.2
-    )
-  );
-  const verdict =
-    blendedTotal >= 75
-      ? "STRONG_BUY"
-      : blendedTotal >= 58
-        ? "WATCH"
-        : blendedTotal >= 40
-          ? "CAUTION"
-          : "AVOID";
+  const sources = { ...fastWave.sources, amazon: amazonWave.sources.amazon };
+  const states = Object.values(sources).map((source) => source.freshness);
+  const freshness = states.includes("live") ? "live" : states.includes("cached") ? "cached" : states.includes("stale") ? "stale" : "unavailable";
+  const heatScore = computeHeatScore(listings, arbitrageRows, fastWave.redditDiscussions, fastWave.painThemes, freshness, amazonWave.capturedAt || fastWave.capturedAt);
 
   return {
     ...fastWave,
+    maxCostUsd: fastWave.maxCostUsd + amazonWave.maxCostUsd,
     capturedAt: amazonWave.capturedAt || fastWave.capturedAt,
     sources: {
       ...fastWave.sources,
@@ -182,20 +156,7 @@ function mergeScanWaves(
     totalEstimatedCostUsd,
     totalActualCostUsd,
     budgetBlocked: fastWave.budgetBlocked || amazonWave.budgetBlocked,
-    heatScore: {
-      ...fastWave.heatScore,
-      demandScore: blendedDemand,
-      total: blendedTotal,
-      verdict,
-      rationale: Array.from(
-        new Set([
-          ...fastWave.heatScore.rationale,
-          ...(amazonCount > 0
-            ? [`Amazon live scan returned ${amazonCount} products with monthly demand signals.`]
-            : []),
-        ])
-      ),
-    },
+    heatScore,
   };
 }
 
@@ -238,9 +199,10 @@ export default function TrendForgeWorkspace() {
   const [toast, setToast] = useState<string | null>(null);
 
   const scanAbortRef = useRef<AbortController | null>(null);
+  const creativeRequestRef = useRef(0);
   const userSelectedSkuRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
-  const hasHydratedStorageRef = useRef<boolean>(false);
+  const [storageHydrated, setStorageHydrated] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -339,7 +301,8 @@ export default function TrendForgeWorkspace() {
     } catch {
       // Ignore malformed or unavailable localStorage
     } finally {
-      hasHydratedStorageRef.current = true;
+      // Hydration is complete before the persistence effect may overwrite stored state.
+      queueMicrotask(() => setStorageHydrated(true));
     }
   }, []);
 
@@ -352,7 +315,7 @@ export default function TrendForgeWorkspace() {
 
   // Persist creativePack + allReceipts to localStorage (openui#1542)
   useEffect(() => {
-    if (!hasHydratedStorageRef.current) return;
+    if (!storageHydrated) return;
     try {
       window.localStorage.setItem(
         PERSISTED_STATE_KEY,
@@ -365,7 +328,7 @@ export default function TrendForgeWorkspace() {
     } catch {
       // Ignore storage quota / private mode errors
     }
-  }, [creativePack, allReceipts]);
+  }, [creativePack, allReceipts, storageHydrated]);
 
   const totalSpentUsd = useMemo(
     () =>
@@ -382,6 +345,8 @@ export default function TrendForgeWorkspace() {
       if (!query) return;
 
       scanAbortRef.current?.abort();
+      creativeRequestRef.current++;
+      setLoadingModality(null);
       const controller = new AbortController();
       scanAbortRef.current = controller;
       userSelectedSkuRef.current = false;
@@ -391,6 +356,8 @@ export default function TrendForgeWorkspace() {
       setIsScanning(true);
       setCreativePack(null);
       setRestoredCreativeFromCache(false);
+      setSelectedSku(null);
+      setMarginOutput(null);
       setActiveTab("radar");
       const started = Date.now();
       setScanElapsedMs(0);
@@ -435,7 +402,7 @@ export default function TrendForgeWorkspace() {
           body: JSON.stringify({
             niche: query,
             region: "US",
-            maxCostUsd,
+            maxCostUsd: maxCostUsd * 0.6,
             forceRefresh,
             sources: ["tiktok_shop", "1688", "reddit"],
           }),
@@ -458,7 +425,7 @@ export default function TrendForgeWorkspace() {
           body: JSON.stringify({
             niche: query,
             region: "US",
-            maxCostUsd,
+            maxCostUsd: maxCostUsd * 0.4,
             forceRefresh,
             sources: ["amazon"],
           }),
@@ -474,10 +441,12 @@ export default function TrendForgeWorkspace() {
           return (await res.json()) as NicheScanResult;
         });
 
+        void amazonPromise.catch(() => {}); // attach rejection handler while wave 1 is pending
         // Wave 1 resolves in ~4-8s (or instant if cached)
         const fastResult = await fastPromise;
         if (scanAbortRef.current !== controller) return;
         setScan(fastResult);
+        setPersistedReceipts((previous) => dedupeById([...previous, ...fastResult.receipts]));
         setScanElapsedMs(Date.now() - started);
 
         // Pre-select best matched SKU if available and user has not manually chosen one
@@ -489,17 +458,17 @@ export default function TrendForgeWorkspace() {
             ...prev,
             skuId: firstMatch.id,
             skuTitle: firstMatch.canonicalTitle,
-            sellingPriceUsd: firstMatch.retailUnitPriceUsd ?? prev.sellingPriceUsd,
+            sellingPriceUsd: firstMatch.retailUnitPriceUsd ?? 0,
             supplierUnitCostUsd:
-              firstMatch.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
-            moq: firstMatch.moq ?? prev.moq,
+              firstMatch.wholesaleUnitPriceUsd ?? 0,
+            moq: firstMatch.moq ?? 0,
             origins: {
               ...prev.origins,
               sellingPriceUsd:
-                firstMatch.retailUnitPriceUsd !== null ? "observed" : "user_assumption",
+                firstMatch.retailUnitPriceUsd !== null ? "observed" : "unknown",
               supplierUnitCostUsd:
-                firstMatch.wholesaleUnitPriceUsd !== null ? "observed" : "user_assumption",
-              moq: firstMatch.moq !== null ? "observed" : "user_assumption",
+                firstMatch.wholesaleUnitPriceUsd !== null ? "observed" : "unknown",
+              moq: firstMatch.moq !== null ? "observed" : "unknown",
             },
           }));
         }
@@ -536,6 +505,7 @@ export default function TrendForgeWorkspace() {
           if (scanAbortRef.current !== controller) return;
           const merged = mergeScanWaves(fastResult, amazonResult);
           setScan(merged);
+          setPersistedReceipts((previous) => dedupeById([...previous, ...merged.receipts]));
           setScanElapsedMs(Date.now() - started);
 
           const bestMerged =
@@ -547,17 +517,17 @@ export default function TrendForgeWorkspace() {
               skuId: bestMerged.id,
               skuTitle: bestMerged.canonicalTitle,
               sellingPriceUsd:
-                bestMerged.retailUnitPriceUsd ?? prev.sellingPriceUsd,
+                bestMerged.retailUnitPriceUsd ?? 0,
               supplierUnitCostUsd:
-                bestMerged.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
-              moq: bestMerged.moq ?? prev.moq,
+                bestMerged.wholesaleUnitPriceUsd ?? 0,
+              moq: bestMerged.moq ?? 0,
               origins: {
                 ...prev.origins,
                 sellingPriceUsd:
-                  bestMerged.retailUnitPriceUsd !== null ? "observed" : "user_assumption",
+                  bestMerged.retailUnitPriceUsd !== null ? "observed" : "unknown",
                 supplierUnitCostUsd:
-                  bestMerged.wholesaleUnitPriceUsd !== null ? "observed" : "user_assumption",
-                moq: bestMerged.moq !== null ? "observed" : "user_assumption",
+                  bestMerged.wholesaleUnitPriceUsd !== null ? "observed" : "unknown",
+                moq: bestMerged.moq !== null ? "observed" : "unknown",
               },
             }));
           }
@@ -637,6 +607,8 @@ export default function TrendForgeWorkspace() {
   );
 
   const handleSelectSkuForMargin = useCallback((row: ArbitrageRow) => {
+    creativeRequestRef.current++;
+    setLoadingModality(null);
     userSelectedSkuRef.current = true;
     setSelectedSku((prev) => {
       if (prev?.id !== row.id) {
@@ -649,16 +621,16 @@ export default function TrendForgeWorkspace() {
       ...prev,
       skuId: row.id,
       skuTitle: row.canonicalTitle,
-      sellingPriceUsd: row.retailUnitPriceUsd ?? prev.sellingPriceUsd,
-      supplierUnitCostUsd: row.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
-      moq: row.moq ?? prev.moq,
+      sellingPriceUsd: row.retailUnitPriceUsd ?? 0,
+      supplierUnitCostUsd: row.wholesaleUnitPriceUsd ?? 0,
+      moq: row.moq ?? 0,
       origins: {
         ...prev.origins,
         sellingPriceUsd:
-          row.retailUnitPriceUsd !== null ? "observed" : "user_assumption",
+          row.retailUnitPriceUsd !== null ? "observed" : "unknown",
         supplierUnitCostUsd:
-          row.wholesaleUnitPriceUsd !== null ? "observed" : "user_assumption",
-        moq: row.moq !== null ? "observed" : "user_assumption",
+          row.wholesaleUnitPriceUsd !== null ? "observed" : "unknown",
+        moq: row.moq !== null ? "observed" : "unknown",
       },
     }));
     setActiveTab("margin");
@@ -673,19 +645,20 @@ export default function TrendForgeWorkspace() {
           body: JSON.stringify({
             niche: scan?.niche || niche,
             skuId: row.id,
+            wholesaleListingId: row.wholesaleListing?.id,
             title: row.canonicalTitle,
             retailPlatform: row.retailPlatform,
             matchStatus: row.matchStatus,
             imageUrl: row.retailListing.imageUrl,
-            snapshot: {
+            initialSnapshot: {
               retailPriceUsd: row.retailUnitPriceUsd,
               wholesalePriceUsd: row.wholesaleUnitPriceUsd,
               soldCountNumeric: row.retailListing.soldCountNumeric ?? null,
               contributionMarginPct:
-                marginOutput?.base.contributionMarginPct ?? row.grossSpreadPct,
+                marginInput.skuId === row.id ? marginOutput?.base.contributionMarginPct ?? null : null,
               heatScore: scan?.heatScore.total ?? 50,
-              freshness: row.retailListing.freshness,
-              receiptIds: scan?.receipts.map((r) => r.runId) ?? [],
+              freshness: row.retailListing.freshness === "live" && row.wholesaleListing?.freshness === "live" ? "live" : row.retailListing.freshness === "unavailable" ? "unavailable" : "cached",
+              receiptIds: scan?.receipts.map((r) => r.id) ?? [],
             },
           }),
         });
@@ -698,7 +671,7 @@ export default function TrendForgeWorkspace() {
         );
       }
     },
-    [scan, niche, marginOutput, loadWatchlist, showToast]
+    [scan, niche, marginOutput, marginInput.skuId, loadWatchlist, showToast]
   );
 
   const handleRefreshWatchlist = useCallback(
@@ -711,6 +684,8 @@ export default function TrendForgeWorkspace() {
           body: JSON.stringify({ liveRefresh: true, maxCostUsd }),
         });
         if (!res.ok) throw new Error(`Refresh failed (HTTP ${res.status})`);
+        const payload = await res.json() as { receipts?: MonidReceipt[] };
+        setPersistedReceipts((previous) => dedupeById([...previous, ...(payload.receipts ?? [])]));
         await loadWatchlist();
         void loadWallet();
         showToast("Watchlist snapshot refreshed with live Monid delta.");
@@ -741,6 +716,7 @@ export default function TrendForgeWorkspace() {
 
   const handleGenerateCreative = useCallback(
     async (modalities: CreativeModality[], confirmedPaid: boolean) => {
+      const requestId = ++creativeRequestRef.current;
       const targetModality = modalities[modalities.length - 1] ?? "brief";
       setLoadingModality(targetModality);
       setHostError(null);
@@ -760,7 +736,7 @@ export default function TrendForgeWorkspace() {
             painThemes: scan?.painThemes ?? [],
             evidenceIds: scan?.evidence.slice(0, 6).map((e) => e.id) ?? [],
             modalities,
-            maxCostUsd: Math.max(maxCostUsd, 0.5),
+            maxCostUsd,
             confirmedPaid,
           }),
         });
@@ -774,8 +750,10 @@ export default function TrendForgeWorkspace() {
           );
         }
 
+        setPersistedReceipts((previous) => dedupeById([...previous, ...(data.receipts ?? [])]));
+        if (requestId !== creativeRequestRef.current) return;
         setCreativePack((prev) => {
-          if (!prev) return data;
+          if (!prev || prev.skuId !== data.skuId) return data;
           return {
             ...data,
             image: data.image ?? prev.image,
@@ -794,7 +772,7 @@ export default function TrendForgeWorkspace() {
             : "Creative Studio generation failed."
         );
       } finally {
-        setLoadingModality(null);
+        if (requestId === creativeRequestRef.current) setLoadingModality(null);
       }
     },
     [selectedSku, marginInput, scan, niche, marginOutput, maxCostUsd, loadWallet, showToast]
@@ -1381,6 +1359,7 @@ export default function TrendForgeWorkspace() {
           {/* SCREEN 6: OPENUI LIVE RENDERER */}
           {activeTab === "strategist" ? (
             <OpenUIStrategist
+                key={`${scan?.scanId ?? "empty"}:${selectedSku?.id ?? "none"}`}
               scan={scan}
               marginOutput={marginOutput}
               selectedSkuTitle={activeSkuTitle}

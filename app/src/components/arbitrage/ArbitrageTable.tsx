@@ -1,5 +1,7 @@
 "use client";
 
+import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
+
 import React, { useState } from "react";
 import type { ArbitrageRow, MatchStatus, NormalizedListing } from "@/types/trendforge";
 
@@ -36,16 +38,7 @@ const MATCH_META: Record<
 };
 
 function sanitizeUrl(url?: string): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return sanitizeHttpUrl(url) ?? null;
 }
 
 function toFiniteNumberOrNull(v: unknown): number | null {

@@ -302,6 +302,7 @@ export interface WatchlistItem {
   id: string;
   niche: string;
   skuId: string;
+  wholesaleListingId?: string;
   title: string;
   retailPlatform: "amazon" | "tiktok_shop";
   matchStatus: MatchStatus;

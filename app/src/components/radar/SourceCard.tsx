@@ -1,5 +1,7 @@
 "use client";
 
+import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
+
 import React from "react";
 import type {
   FreshnessState,
@@ -63,16 +65,7 @@ const FRESHNESS_BADGE: Record<
 };
 
 function sanitizeUrl(url?: string): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return sanitizeHttpUrl(url) ?? null;
 }
 
 function formatCapturedAt(iso: string): string {

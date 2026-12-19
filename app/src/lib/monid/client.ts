@@ -118,33 +118,8 @@ export function isEndpointWhitelisted(
   );
 }
 
-const SENSITIVE_FRAGMENT_REGEX =
-  /(token|key|secret|auth|sig|session|password)/i;
-
-export function sanitizeHttpUrl(url?: string | null): string | undefined {
-  if (!url || typeof url !== "string") {
-    return undefined;
-  }
-  const trimmed = url.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      // monid#211: strip embedded credentials and sensitive URL fragments
-      parsed.username = "";
-      parsed.password = "";
-      if (parsed.hash && SENSITIVE_FRAGMENT_REGEX.test(parsed.hash)) {
-        parsed.hash = "";
-      }
-      return parsed.toString();
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  }
-}
+import { redactSecretText, redactUpstreamPayload } from "../safe-url.mjs";
+export { sanitizeHttpUrl } from "../safe-url.mjs";
 
 export function coerceScalarQueryParams(
   payload: Record<string, unknown>
@@ -434,12 +409,7 @@ function getAuthHeaders(apiKey: string): Record<string, string> {
 
 function redactSecrets(text?: string | null): string | undefined {
   if (!text) return undefined;
-  let safe = text.replace(/Bearer\s+[A-Za-z0-9._\-+/=]+/gi, "Bearer [REDACTED]");
-  const apiKey = getMonidApiKey();
-  if (apiKey && safe.includes(apiKey)) {
-    safe = safe.split(apiKey).join("[REDACTED]");
-  }
-  return safe;
+  return redactSecretText(text, [getMonidApiKey() ?? undefined, process.env.THESYS_API_KEY]);
 }
 
 async function fetchWithTimeout(
@@ -728,6 +698,7 @@ export interface RunMonidEndpointOptions {
   endpoint: string;
   inputWrapper: "queryParams" | "body";
   payload: Record<string, unknown>;
+  requiredFields?: string[];
   maxCostUsd?: number;
   estimatedCostUsd?: number;
   billingModel?: MonidBillingModel;
@@ -757,7 +728,7 @@ function extractProviderHttpStatus(raw: Record<string, unknown>): number | null 
   return null;
 }
 
-function extractProviderPayload(raw: Record<string, unknown>): unknown {
+function extractRawProviderPayload(raw: Record<string, unknown>): unknown {
   const providerResp = toRecord(raw.providerResponse);
   if ("body" in providerResp && providerResp.body !== undefined) {
     return providerResp.body;
@@ -775,6 +746,10 @@ function extractProviderPayload(raw: Record<string, unknown>): unknown {
     return raw.data;
   }
   return raw;
+}
+
+function extractProviderPayload(raw: Record<string, unknown>): unknown {
+  return redactUpstreamPayload(extractRawProviderPayload(raw), [getMonidApiKey() ?? undefined, process.env.THESYS_API_KEY]);
 }
 
 function extractActualCost(
@@ -1362,6 +1337,18 @@ export async function runMonidEndpoint(
         zeroBilledOnError: true,
       }),
     };
+  }
+
+  const missing = (options.requiredFields ?? spec?.defaultRequiredFields ?? []).filter((field) => options.payload[field] === undefined || options.payload[field] === null || options.payload[field] === "");
+  if (missing.length) {
+    return { ok: false, data: null, receipt: finalizeReceipt({
+      id: `rcpt_${randomUUID().slice(0, 8)}`, runId: localRunId, source: options.source,
+      provider: options.provider, endpoint: options.endpoint, status: "BLOCKED",
+      estimatedCostUsd, actualCostUsd: 0, billingModel, currency: "USD",
+      elapsedMs: Date.now() - startedAt, itemCount: 0, cached: false, capturedAt,
+      errorMessage: `Required provider fields missing: ${missing.join(", ")}`,
+      zeroBilledOnError: true, errorCategory: "schema_validation",
+    }) };
   }
 
   // 2. Budget cap pre-check

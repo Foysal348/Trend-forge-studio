@@ -16,6 +16,7 @@ import { storeTurn } from "@/lib/history";
 import { DEFAULT_MODEL, resolveRequestedModel } from "@/lib/models";
 import { ownsThread } from "@/lib/openui";
 import { validateGrounding } from "@/lib/openui-server/grounding";
+import { redactSecretText } from "@/lib/safe-url.mjs";
 import { sanitizeOpenUILang } from "@/lib/openui-server/sanitizer";
 import { appTools } from "@/lib/tools";
 
@@ -235,6 +236,7 @@ export async function POST(req: Request) {
     return badRequest("Invalid messages format");
   }
 
+  if (modelMessages.some((message) => message.role === "system")) return badRequest("Client system messages are not accepted");
   const question = modelMessages.at(-1);
   if (question?.role !== "user") {
     return badRequest("messages must end with a user message");
@@ -249,6 +251,10 @@ export async function POST(req: Request) {
       Boolean(req.headers.get("accept")?.includes("application/json")));
 
   if (wantsJson) {
+    const strategistSystem = `${TRENDFORGE_SYSTEM_RULES}
+Return OpenUI Lang using exactly these components (positional parameters):
+StrategistBoard(title, subtitle, [children]) as root; DecisionBanner(verdict, headline, summary, confidence); MetricTile(label, value, note, tone); InsightBullet(category, text, sourceUrl optional). All scalar arguments are quoted strings. Use line-oriented named assignments and only declared references.
+Observed workspace context: ${JSON.stringify(context ?? null).slice(0, 12000)}`;
     const modelsToTry =
       model === FALLBACK_MODEL ? [model] : [model, FALLBACK_MODEL];
 
@@ -257,14 +263,14 @@ export async function POST(req: Request) {
       try {
         const result = await generateText({
           model: openai.chat(candidateModel),
-          system,
+          system: strategistSystem,
           messages: modelMessages,
           maxRetries: 0,
           abortSignal: req.signal,
         });
 
-        const sanitizedText = sanitizeOpenUILang(result.text);
-        const grounding = validateGrounding(sanitizedText, context);
+        const sanitizedText = sanitizeOpenUILang(redactSecretText(result.text, [apiKey, process.env.MONID_API_KEY]));
+        const grounding = validateGrounding(sanitizedText, { context, userQuestion: question.content });
 
         // openui#1078 + #1312: surface token usage, finishReason, and truncation flag
         const usage = result.usage
@@ -275,7 +281,7 @@ export async function POST(req: Request) {
             }
           : null;
         const finishReason = result.finishReason ?? null;
-        const truncated = Boolean(finishReason && finishReason !== "stop");
+        const truncated = Boolean(finishReason && finishReason !== "stop") || result.text.length > 32000;
 
         return Response.json(
           {
@@ -320,8 +326,8 @@ export async function POST(req: Request) {
         if (localMode) return;
         try {
           await storeTurn(resolvedThreadId, [question, ...responseMessages]);
-        } catch (error) {
-          console.error("Failed to save the turn to OpenUI Cloud:", error);
+        } catch {
+          console.error("Failed to save the turn to OpenUI Cloud");
         }
       },
     });

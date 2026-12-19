@@ -145,13 +145,13 @@ export function RunProgress({
   const [tickDeltaMs, setTickDeltaMs] = useState(0);
 
   useEffect(() => {
-    setTickDeltaMs(0);
     if (!hasRunningStep) return;
     const started = Date.now();
+    const frame = window.requestAnimationFrame(() => setTickDeltaMs(0));
     const timer = window.setInterval(() => {
       setTickDeltaMs(Date.now() - started);
     }, 200);
-    return () => window.clearInterval(timer);
+    return () => { window.cancelAnimationFrame(frame); window.clearInterval(timer); };
   }, [hasRunningStep, totalElapsedMs]);
 
   const displayElapsedMs = hasRunningStep

@@ -113,7 +113,7 @@ function isAccessoryListing(title: string): boolean {
 }
 
 function extractCapacityOrSize(title: string): string | null {
-  const match = title.match(/\b(\d{2,4})\s?(ml|oz|l|w|mah|mm|cm|inch|in)\b/i);
+  const match = title.match(/\b(\d+(?:\.\d+)?)\s?(ml|oz|l|w|mah|mm|cm|inch|in)\b/i);
   if (!match) return null;
   return `${match[1]}${match[2].toLowerCase()}`;
 }
@@ -198,7 +198,7 @@ function evaluatePair(
   const retailModel = retail.model ?? extractModelToken(retail.title);
   const wholesaleModel = wholesale.model ?? extractModelToken(wholesale.title);
   if (retailModel && wholesaleModel) {
-    if (retailModel === wholesaleModel) {
+    if (retailModel.toLowerCase() === wholesaleModel.toLowerCase()) {
       matchedFields.push(`model(${retailModel})`);
     } else {
       mismatchedFields.push(`model(${retailModel} vs ${wholesaleModel})`);
@@ -227,7 +227,7 @@ function evaluatePair(
   let confidence = Math.round(jaccard * 55 + containment * 45);
   if (samePack) confidence += 10;
   if (retailCap && wholesaleCap && retailCap === wholesaleCap) confidence += 10;
-  if (retailModel && wholesaleModel && retailModel === wholesaleModel) {
+  if (retailModel && wholesaleModel && retailModel.toLowerCase() === wholesaleModel.toLowerCase()) {
     confidence += 15;
   }
   if (!samePack) confidence -= 35;
@@ -239,11 +239,11 @@ function evaluatePair(
   let matchStatus: MatchStatus;
   let explanation: string;
 
-  if (!samePack || accessoryMismatch) {
+  if (mismatchedFields.length > 0) {
     matchStatus = "NOT_COMPARABLE";
     explanation = !samePack
       ? `Pack count differs (retail ${retail.packCount}-pack vs 1688 ${wholesale.packCount}-pack).`
-      : "Accessory listing cannot be compared directly against a main product.";
+      : `Product attributes conflict: ${mismatchedFields.join(", ")}.`;
   } else if (
     shared.length >= 2 &&
     (confidence >= 72 || (shared.length >= 3 && containment >= 0.45))
@@ -334,7 +334,7 @@ export function matchListingsForArbitrage(listings: NormalizedListing[]): {
     }
 
     const needsReview =
-      matchStatus === "NOT_COMPARABLE" ||
+      matchStatus !== "MATCH_CONFIRMED" ||
       wholesaleListing === null ||
       retailUnitPriceUsd === null ||
       wholesaleUnitPriceUsd === null;

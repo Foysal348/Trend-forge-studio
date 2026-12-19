@@ -132,6 +132,7 @@ export async function POST(req: NextRequest) {
       sources?: SourcePlatform[];
     };
 
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Expected JSON object" }, { status: 400 });
     const niche = typeof body.niche === "string" ? body.niche.trim() : "";
     if (!niche) {
       return NextResponse.json(
@@ -144,6 +145,7 @@ export async function POST(req: NextRequest) {
       typeof body.region === "string" && body.region.trim()
         ? body.region.trim().toUpperCase()
         : "US";
+    if (body.maxCostUsd !== undefined && (typeof body.maxCostUsd !== "number" || !Number.isFinite(body.maxCostUsd) || body.maxCostUsd < 0)) return NextResponse.json({ error: "Invalid maxCostUsd" }, { status: 400 });
     const maxCostUsd =
       typeof body.maxCostUsd === "number" &&
       Number.isFinite(body.maxCostUsd) &&
@@ -201,7 +203,7 @@ export async function POST(req: NextRequest) {
       const spec = MONID_DATA_ENDPOINTS[source];
       const preflight = preflightMap.get(source);
       const estimatedCostUsd =
-        preflight?.estimatedCostUsd ?? spec.fallbackEstimatedCostUsd;
+        Math.max(preflight?.estimatedCostUsd ?? 0, spec.fallbackEstimatedCostUsd);
       const cacheKey = buildCompositeCacheKey({
         provider: spec.provider,
         endpoint: spec.endpoint,
@@ -266,7 +268,7 @@ export async function POST(req: NextRequest) {
       for (const plan of planned) {
         if (!plan.blockedReason && !plan.cachedHit && plan.estimatedCostUsd > 0) {
           const share = slackUsd * (plan.estimatedCostUsd / cumulativeEstimatedCostUsd);
-          plan.allowedBudgetUsd = Number((plan.estimatedCostUsd + share).toFixed(6));
+          plan.allowedBudgetUsd = Math.floor((plan.estimatedCostUsd + share) * 1e6) / 1e6;
         }
       }
     }
@@ -388,6 +390,7 @@ export async function POST(req: NextRequest) {
           endpoint: spec.endpoint,
           inputWrapper: preflight?.inputWrapper ?? inputWrapper,
           payload,
+          requiredFields: preflight?.requiredFields,
           maxCostUsd: plan.allowedBudgetUsd,
           estimatedCostUsd: plan.estimatedCostUsd,
           billingModel:
@@ -597,9 +600,8 @@ export async function POST(req: NextRequest) {
     };
 
     return NextResponse.json(result);
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Unexpected error running Monid scan";
+  } catch {
+    const message = "Unexpected error running Monid scan";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

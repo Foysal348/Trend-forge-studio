@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { redactSecretText, sanitizeHttpUrl } from "../safe-url.mjs";
 import type {
   AdBrief,
   CreativeModality,
@@ -228,10 +231,10 @@ export function buildGroundedAdBrief(input: GenerateCreativeInput): AdBrief {
 }
 
 function extractNumber(val: unknown): number | null {
-  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (typeof val === "number" && Number.isFinite(val) && val >= 0) return val;
   if (typeof val === "string") {
     const n = Number.parseFloat(val);
-    if (Number.isFinite(n)) return n;
+    if (Number.isFinite(n) && n >= 0) return n;
   }
   if (val && typeof val === "object" && "value" in val) {
     return extractNumber((val as Record<string, unknown>).value);
@@ -411,14 +414,52 @@ function extFromMime(mime: string, fallbackExt: string): string {
   return fallbackExt.replace(/[^a-z0-9]/gi, "").toLowerCase() || "bin";
 }
 
-function isNonMediaContentType(contentType: string): boolean {
-  const lower = contentType.toLowerCase();
-  return (
-    lower.startsWith("text/html") ||
-    lower.startsWith("application/json") ||
-    lower.startsWith("text/plain") ||
-    lower.startsWith("application/xml")
-  );
+const MEDIA_MIME = /^(?:image\/(?:png|jpeg|webp|gif|avif)|audio\/(?:mpeg|wav|ogg|mp4|webm|aac|flac)|video\/(?:mp4|webm|quicktime))$/i;
+const MAX_MEDIA_BYTES = 24 * 1024 * 1024;
+
+export function isValidMediaPayload(buffer: Buffer, mime: string, expectedMime: string): boolean {
+  if (!MEDIA_MIME.test(mime) || mime.split("/")[0] !== expectedMime.split("/")[0]) return false;
+  if (!buffer.length || buffer.length > MAX_MEDIA_BYTES) return false;
+  const ascii = buffer.subarray(0, 16).toString("ascii");
+  switch (mime.toLowerCase()) {
+    case "image/png": return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    case "image/jpeg": return buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255;
+    case "image/gif": return ascii.startsWith("GIF87a") || ascii.startsWith("GIF89a");
+    case "image/webp": return ascii.startsWith("RIFF") && ascii.slice(8, 12) === "WEBP";
+    case "audio/wav": return ascii.startsWith("RIFF") && ascii.slice(8, 12) === "WAVE";
+    case "audio/ogg": return ascii.startsWith("OggS");
+    case "audio/flac": return ascii.startsWith("fLaC");
+    case "audio/mpeg": return ascii.startsWith("ID3") || (buffer[0] === 255 && (buffer[1] & 224) === 224);
+    case "audio/aac": return buffer[0] === 255 && (buffer[1] & 240) === 240;
+    case "audio/webm": case "video/webm": return buffer.subarray(0, 4).equals(Buffer.from([26, 69, 223, 163]));
+    default: return ascii.slice(4, 8) === "ftyp";
+  }
+}
+
+function isPublicAddress(address: string): boolean {
+  if (isIP(address) === 6) return /^[23]/i.test(address) && !/^2001:db8:/i.test(address);
+  if (isIP(address) !== 4) return false;
+  const [a, b] = address.split(".").map(Number);
+  return a !== 0 && a !== 10 && a !== 127 && a < 224 && !(a === 169 && b === 254) && !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && b === 168) && !(a === 100 && b >= 64 && b <= 127) && !(a === 198 && (b === 18 || b === 19));
+}
+
+async function fetchMedia(remoteUrl: string): Promise<Response | null> {
+  let current = sanitizeHttpUrl(remoteUrl);
+  for (let attempt = 0; current && attempt < 4; attempt++) {
+    const url = new URL(current);
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const addresses = await lookup(host, { all: true });
+    if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) return null;
+    const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      await res.body?.cancel();
+      current = location ? sanitizeHttpUrl(new URL(location, url).href) : undefined;
+      continue;
+    }
+    return res;
+  }
+  return null;
 }
 
 async function persistMediaLocally(params: {
@@ -429,38 +470,40 @@ async function persistMediaLocally(params: {
   defaultExt: string;
   defaultMime: string;
 }): Promise<{ localUrl: string; mimeType: string } | null> {
-  await fs.mkdir(GENERATED_DIR, { recursive: true });
-  const safeId = sanitizeFilenameSegment(params.assetId);
-
+  let mime = params.mimeType || params.defaultMime;
+  let buffer: Buffer;
   if (params.base64) {
-    const mime = params.mimeType || params.defaultMime;
-    const ext = extFromMime(mime, params.defaultExt);
-    const filename = `${safeId}.${ext}`;
-    const buffer = Buffer.from(params.base64, "base64");
-    if (buffer.length === 0) return null;
+    if (params.base64.length > MAX_MEDIA_BYTES * 1.4) return null;
+    buffer = Buffer.from(params.base64, "base64");
+  } else if (params.remoteUrl) {
+    const res = await fetchMedia(params.remoteUrl).catch(() => null);
+    if (!res?.ok || !res.body) return null;
+    const header = res.headers.get("content-type")?.split(";")[0]?.trim();
+    if (header && header !== "application/octet-stream") mime = header;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_MEDIA_BYTES) return null;
+        chunks.push(value);
+      }
+    } finally { await reader.cancel().catch(() => {}); }
+    buffer = Buffer.concat(chunks);
+  } else return null;
+  if (!isValidMediaPayload(buffer, mime, params.defaultMime)) return null;
+  const filename = `${sanitizeFilenameSegment(params.assetId)}.${extFromMime(mime, params.defaultExt)}`;
+  try {
+    if (process.env.VERCEL) throw new Error("Ephemeral deployment");
+    await fs.mkdir(GENERATED_DIR, { recursive: true });
     await fs.writeFile(path.join(GENERATED_DIR, filename), buffer);
     return { localUrl: `/generated/${filename}`, mimeType: mime };
+  } catch {
+    return { localUrl: `data:${mime};base64,${buffer.toString("base64")}`, mimeType: mime };
   }
-
-  if (params.remoteUrl) {
-    const res = await fetch(params.remoteUrl, {
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) return null;
-    const rawHeaderType = res.headers.get("content-type")?.split(";")[0]?.trim();
-    if (rawHeaderType && isNonMediaContentType(rawHeaderType)) {
-      return null;
-    }
-    const contentType = rawHeaderType || params.mimeType || params.defaultMime;
-    const ext = extFromMime(contentType, params.defaultExt);
-    const filename = `${safeId}.${ext}`;
-    const arrayBuf = await res.arrayBuffer();
-    if (arrayBuf.byteLength === 0) return null;
-    await fs.writeFile(path.join(GENERATED_DIR, filename), Buffer.from(arrayBuf));
-    return { localUrl: `/generated/${filename}`, mimeType: contentType };
-  }
-
-  return null;
 }
 
 async function monidFetch(
@@ -580,7 +623,7 @@ async function generateSingleMediaAsset(
         actualCostUsd,
         status: "failed",
         createdAt,
-        error: params.error,
+        error: redactSecretText(params.error, [apiKey, process.env.THESYS_API_KEY]),
       },
       receipt: {
         id: `rcpt_${crypto.randomUUID().slice(0, 8)}`,
@@ -598,30 +641,17 @@ async function generateSingleMediaAsset(
         itemCount: 0,
         cached: false,
         capturedAt: new Date().toISOString(),
-        errorMessage: params.error,
+        errorMessage: redactSecretText(params.error, [apiKey, process.env.THESYS_API_KEY]),
         zeroBilledOnError: actualCostUsd === 0,
       },
     };
   };
 
-  if (!apiKey) {
-    return makeFailure({
-      status: "FAILED",
-      error: "MONID_API_KEY is not configured on the server.",
-    });
+  if (input.confirmedPaid !== true) {
+    return makeFailure({ status: "BLOCKED", error: "Paid media generation requires explicit user confirmation (confirmedPaid: true)." });
   }
-
-  const requiresExplicitConfirm =
-    config.modality === "voice" || config.modality === "video";
-  if (
-    input.confirmedPaid === false ||
-    (requiresExplicitConfirm && input.confirmedPaid !== true)
-  ) {
-    return makeFailure({
-      status: "BLOCKED",
-      error:
-        "Paid media generation requires explicit user confirmation (confirmedPaid: true).",
-    });
+  if (!apiKey) {
+    return makeFailure({ status: "FAILED", error: "MONID_API_KEY is not configured on the server." });
   }
 
   try {
@@ -657,8 +687,8 @@ async function generateSingleMediaAsset(
     const chosen =
       candidates.find((c) => {
         const p = String(c.provider ?? "").toLowerCase();
-        return config.preferredProviders.some((pref) => p.includes(pref));
-      }) ?? candidates[0];
+        return p === config.source;
+      });
 
     if (!chosen || typeof chosen.provider !== "string" || typeof chosen.endpoint !== "string") {
       return makeFailure({
@@ -677,24 +707,25 @@ async function generateSingleMediaAsset(
       endpoint,
     });
 
-    if (inspect.status === 402) {
+    if (!inspect.ok) {
       return makeFailure({
-        status: "BLOCKED",
+        status: inspect.status === 402 ? "BLOCKED" : "PROVIDER_ERROR",
         provider,
         endpoint,
-        httpStatus: 402,
+        httpStatus: inspect.status,
         error:
-          "Monid wallet balance is insufficient (HTTP 402). Top up wallet to generate paid media.",
+          `Monid endpoint inspection failed (HTTP ${inspect.status}).`,
       });
     }
 
-    const priceObj = inspect.data.price as Record<string, unknown> | undefined;
+    const inspection = (inspect.data.data && typeof inspect.data.data === "object" ? inspect.data.data : inspect.data) as Record<string, unknown>;
+    const priceObj = inspection.price as Record<string, unknown> | undefined;
     const estimatedCostUsd =
       extractNumber(priceObj?.amount) ??
-      extractNumber(inspect.data.estimatedCost) ??
+      extractNumber(inspection.estimatedCost) ??
       config.fallbackEstimateUsd;
     const billingModel = parseBillingModel(
-      priceObj?.billingModel ?? inspect.data.billingModel,
+      priceObj?.billingModel ?? priceObj?.model ?? inspection.billingModel,
     );
 
     if (estimatedCostUsd > input.maxCostUsd) {
@@ -710,11 +741,17 @@ async function generateSingleMediaAsset(
 
     // 3. Run with maxCost guard
     const runInput = buildMediaInputPayload(
-      inspect.data,
+      inspection,
       config.modality,
       brief,
       input.skuTitle,
     );
+
+    const actualWrapper = Object.keys(runInput)[0];
+    const fields = runInput[actualWrapper] as Record<string, unknown>;
+    const schema = (inspection.input as Record<string, unknown> | undefined)?.[actualWrapper] as Record<string, unknown> | undefined;
+    const missing = (Array.isArray(schema?.required) ? schema.required : []).filter((key) => typeof key === "string" && fields[key] === undefined);
+    if (missing.length) return makeFailure({ status: "BLOCKED", provider, endpoint, estimatedCostUsd, billingModel, error: `Required media fields are unavailable: ${missing.join(", ")}` });
 
     const runRes = await monidFetch(
       apiKey,
@@ -781,7 +818,7 @@ async function generateSingleMediaAsset(
         await new Promise((resolve) =>
           setTimeout(resolve, Math.min(2000 + attempt * 1000, 6000)),
         );
-        const poll = await monidFetch(apiKey, `/v1/runs/${runId}`, "GET");
+        const poll = await monidFetch(apiKey, `/v1/runs/${encodeURIComponent(runId)}`, "GET");
         if (poll.ok) {
           finalData = poll.data;
           const st = String(finalData.status ?? "").toUpperCase();
@@ -833,7 +870,7 @@ async function generateSingleMediaAsset(
     if (
       finalStatus === "FAILED" ||
       finalStatus === "BLOCKED" ||
-      finalStatus === "TIMEOUT" ||
+      finalStatus !== "COMPLETED" ||
       (providerHttpStatus && providerHttpStatus >= 400)
     ) {
       return makeFailure({
@@ -887,7 +924,6 @@ async function generateSingleMediaAsset(
         id: assetId,
         modality: config.modality,
         localUrl: persisted.localUrl,
-        remoteUrl: media.remoteUrl,
         mimeType: persisted.mimeType,
         provider,
         endpoint,
@@ -921,10 +957,7 @@ async function generateSingleMediaAsset(
       (err.name === "TimeoutError" || err.name === "AbortError");
     return makeFailure({
       status: isTimeout ? "TIMEOUT" : "FAILED",
-      error:
-        err instanceof Error
-          ? err.message
-          : `Failed generating ${config.modality} via Monid.`,
+      error: `Failed generating ${config.modality} via Monid.`,
     });
   }
 }
@@ -959,11 +992,11 @@ export async function generateCreativePack(
     ),
   );
 
-  const results = await Promise.all(
-    requestedMedia.map((modality) =>
-      generateSingleMediaAsset(MEDIA_CONFIGS[modality], brief, input),
-    ),
-  );
+  const totalWeight = requestedMedia.reduce((sum, modality) => sum + MEDIA_CONFIGS[modality].fallbackEstimateUsd, 0);
+  const results = await Promise.all(requestedMedia.map((modality) => {
+    const budget = Math.floor(input.maxCostUsd * MEDIA_CONFIGS[modality].fallbackEstimateUsd / totalWeight * 1e6) / 1e6;
+    return generateSingleMediaAsset(MEDIA_CONFIGS[modality], brief, { ...input, maxCostUsd: budget });
+  }));
 
   let image: PersistedMediaAsset | undefined;
   let voice: PersistedMediaAsset | undefined;

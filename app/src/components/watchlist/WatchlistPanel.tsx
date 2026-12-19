@@ -1,5 +1,7 @@
 "use client";
 
+import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
+
 import React from "react";
 import type {
   FreshnessState,
@@ -16,15 +18,8 @@ export interface WatchlistPanelProps {
   onSelectItem?: (item: WatchlistItem) => void;
 }
 
-function isSafeImageUrl(url?: string): boolean {
-  if (!url) return false;
-  if (url.startsWith("/") && !url.startsWith("//")) return true;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
+function safeImageUrl(url?: string): string | undefined {
+  return sanitizeHttpUrl(url);
 }
 
 function formatUsd(value: number | null | undefined): string {
@@ -576,9 +571,9 @@ export function WatchlistPanel({
                       alignItems: "flex-start",
                     }}
                   >
-                    {isSafeImageUrl(item.imageUrl) && (
+                    {safeImageUrl(item.imageUrl) && (
                       <img
-                        src={item.imageUrl}
+                        src={safeImageUrl(item.imageUrl)}
                         alt={item.title}
                         style={{
                           width: "48px",

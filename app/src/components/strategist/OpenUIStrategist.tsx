@@ -51,18 +51,14 @@ export function OpenUIStrategist({
   } | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [finishReason, setFinishReason] = useState<string | null>(null);
-  const lastPromptRef = useRef<string>("");
+  const [lastPrompt, setLastPrompt] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
   const [customCode, setCustomCode] = useState<string | null>(null);
   const lastValidCustomCodeRef = useRef<string | null>(null);
   const [renderErrors, setRenderErrors] = useState<string[]>([]);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Reset AI-generated custom OpenUI screen when switching to a new niche/scan
-  useEffect(() => {
-    setCustomCode(null);
-    lastValidCustomCodeRef.current = null;
-    setRenderErrors([]);
-  }, [scan?.niche, scan?.capturedAt]);
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   const defaultGroundedCode = useMemo(() => {
     if (!scan) return null;
@@ -106,7 +102,10 @@ export function OpenUIStrategist({
     async (promptText: string) => {
       const trimmed = promptText.trim();
       if (!trimmed) return;
-      lastPromptRef.current = trimmed;
+      setLastPrompt(trimmed);
+      requestRef.current?.abort();
+      const controller = new AbortController();
+      requestRef.current = controller;
       setIsLoading(true);
       setApiError(null);
       setAiResponse(null);
@@ -144,6 +143,7 @@ export function OpenUIStrategist({
       try {
         const res = await fetch("/api/chat", {
           method: "POST",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             threadId: "local-session",
@@ -177,6 +177,7 @@ export function OpenUIStrategist({
           error?: { message?: string };
         };
 
+        if (controller.signal.aborted) return;
         if (!res.ok) {
           throw new Error(
             data.error?.message || `Chat gateway returned HTTP ${res.status}`
@@ -205,6 +206,10 @@ export function OpenUIStrategist({
         setFinishReason(data.finishReason ?? null);
         setTruncated(data.truncated === true);
 
+        if (data.truncated || !data.grounding?.grounded) {
+          setApiError(data.truncated ? "Incomplete response; previous valid decision preserved." : data.grounding?.summary ?? "Response grounding unavailable.");
+          return;
+        }
         const replyText = (data.sanitized || data.text || "").trim();
         if (
           replyText.includes("StrategistBoard(") ||
@@ -217,13 +222,14 @@ export function OpenUIStrategist({
         }
         setQuestion("");
       } catch (err) {
+        if (controller.signal.aborted) return;
         setApiError(
           err instanceof Error
             ? err.message
             : "Failed to reach OpenUI strategist gateway."
         );
       } finally {
-        setIsLoading(false);
+        if (requestRef.current === controller && !controller.signal.aborted) setIsLoading(false);
       }
     },
     [scan, marginOutput, selectedSkuTitle, onUsageUpdate]
@@ -400,8 +406,8 @@ export function OpenUIStrategist({
             <button
               type="button"
               className="tf-btn-ghost"
-              disabled={isLoading || !lastPromptRef.current}
-              onClick={() => void askStrategist(lastPromptRef.current)}
+              disabled={isLoading || !lastPrompt}
+              onClick={() => void askStrategist(lastPrompt)}
               style={{
                 padding: "4px 10px",
                 fontSize: "0.78rem",

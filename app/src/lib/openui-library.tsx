@@ -1,19 +1,13 @@
 "use client";
 
+import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
+
 import React from "react";
 import { createLibrary, defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 
 function safeUrl(url?: string): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.toString()
-      : null;
-  } catch {
-    return null;
-  }
+  return sanitizeHttpUrl(url) ?? null;
 }
 
 const DecisionBanner = defineComponent({
@@ -262,7 +256,7 @@ export function buildGroundedOpenUILang(params: {
     `root = StrategistBoard("${esc(params.niche)} — Live OpenUI Decision Screen", "Rendered via @openuidev/react-lang from verified Monid scan data", [banner, m1, m2, m3, i1, i2])`,
     `banner = DecisionBanner("${esc(params.verdict)}", "Heat Score ${safeHeat}/100 · ${params.confirmedCount} Confirmed Matches", "Isolated ${params.needsReviewCount} mismatched or incomplete listings into Needs Review. Total live Monid data spend: $${safeCost.toFixed(4)}.", "Grounded in live Monid receipts")`,
     `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "Deterministic 0-LLM landed cost", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
-    `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-10% price, +35% CPA, +4% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
+    `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-15% price, +25% CPA, +2% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
     `m3 = MetricTile("Monid Settled Spend", "$${safeCost.toFixed(4)}", "Actual billed across live providers", "accent")`,
     `i1 = InsightBullet("Buyer Pain Signal", "${esc(pain1)}"${urlArg})`,
     `i2 = InsightBullet("Sourcing Guard", "${esc(pain2)}")`,

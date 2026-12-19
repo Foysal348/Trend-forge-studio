@@ -396,3 +396,66 @@ describe("OpenUI Sanitizer & Grounding Validator", () => {
     );
   });
 });
+
+
+// Regression coverage for the principal-engineering audit. No upstream HTTP is used.
+import { sanitizeHttpUrl, redactSecretText, redactUpstreamPayload } from "../safe-url.mjs";
+import { matchListingsForArbitrage } from "../matcher/identity-matcher.ts";
+import { parseCompactCount, extractPackCount } from "../monid/normalizers.ts";
+import { generateCreativePack, isValidMediaPayload } from "../creative/generator.ts";
+
+describe("Audit regressions (zero network spend)", () => {
+  it("removes URL credentials and sensitive fragments, rejects unsafe schemes and redacts bearer text", () => {
+    assert.equal(sanitizeHttpUrl("https://alice:secret@example.com/path#session=x"), "https://example.com/path");
+    for (const url of ["//evil.com", "javascript:alert(1)", "data:text/html,bad", "https:evil.com"]) assert.equal(sanitizeHttpUrl(url), undefined);
+    assert.equal(redactSecretText("Bearer dummy-123 and TEST_SECRET", ["TEST_SECRET"]), "Bearer [REDACTED] and [REDACTED]");
+    assert.deepEqual(redactUpstreamPayload({ data: [{ authorization: "private", title: "TEST_SECRET" }], headers: { x: "private" } }, ["TEST_SECRET"]), { data: [{ title: "[REDACTED]" }] });
+  });
+  it("re-matches both retail waves to the same supplier, rejects inconsistent specs and missing prices", () => {
+    const listing = (id, platform, extra = {}) => ({ id, platform, title: "portable blender 380ml usb rechargeable", packCount: 1, priceUsd: platform === "1688" ? 6 : 30, unitPriceUsd: platform === "1688" ? 6 : 30, soldWindowNote: "snapshot", region: "US", capturedAt: "2026-12-19T00:00:00Z", freshness: "live", runId: id, ...extra });
+    const supplier = listing("supplier", "1688");
+    const amazon = listing("amazon", "amazon");
+    const tiktok = listing("tiktok", "tiktok_shop");
+    const mismatch = listing("mismatch", "amazon", { title: "portable blender 500ml usb rechargeable" });
+    const missing = listing("missing", "amazon", { priceUsd: null, unitPriceUsd: null });
+    const result = matchListingsForArbitrage([amazon, tiktok, supplier, mismatch, missing]);
+    assert.deepEqual(new Set(result.arbitrageRows.map((row) => row.retailListing.id)), new Set(["amazon", "tiktok"]));
+    assert.ok(result.needsReviewRows.find((row) => row.retailListing.id === "mismatch" && row.matchStatus === "NOT_COMPARABLE"));
+    assert.equal(result.needsReviewRows.find((row) => row.retailListing.id === "missing").grossSpreadUsd, null);
+  });
+  it("parses signed and decimal compact counts without exposing invalid counts", () => {
+    assert.equal(parseCompactCount("2,000.5 sold"), 2001);
+    assert.equal(parseCompactCount("-4 sold"), null);
+    assert.equal(parseCompactCount("2.5K sold"), 2500);
+    assert.equal(extractPackCount("2x zoom lens"), 1);
+    assert.equal(extractPackCount("2-pack portable blender"), 2);
+  });
+  it("flags inverted sign and unsupported financial values even without context", () => {
+    assert.equal(validateGrounding("Profit $20", { profit: -20 }).grounded, false);
+    assert.equal(validateGrounding("Profit $5", null).grounded, false);
+    assert.equal(validateGrounding("Margin 100%", { margin: 12 }).grounded, false);
+    assert.equal(validateGrounding("Loss -$20", { profit: -20 }).grounded, true);
+    assert.equal(sanitizeOpenUILang('root = Card("OK")\nThanks for reading.'), 'root = Card("OK")');
+  });
+  it("rejects fake media MIME and error-page payloads", () => {
+    assert.equal(isValidMediaPayload(Buffer.from("<html>error</html>"), "image/png", "image/png"), false);
+    assert.equal(isValidMediaPayload(Buffer.from("{\"error\":1}"), "application/json", "audio/mpeg"), false);
+    assert.equal(isValidMediaPayload(Buffer.from([137,80,78,71,13,10,26,10]), "image/png", "image/png"), true);
+    assert.equal(isValidMediaPayload(Buffer.from("ID3fake"), "audio/mpeg", "video/mp4"), false);
+  });
+  it("blocks all unconfirmed paid modalities before a network call", async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw new Error("Unexpected network request"); };
+    try {
+      const pack = await generateCreativePack({ skuId: "test", skuTitle: "Blender", niche: "blenders", marginPct: 20, painThemes: [], evidenceIds: [], modalities: ["image", "voice", "video"], maxCostUsd: 1, confirmedPaid: false });
+      assert.equal(calls, 0);
+      assert.equal(pack.receipts.length, 3);
+      assert.ok(pack.receipts.every((receipt) => receipt.status === "BLOCKED" && receipt.actualCostUsd === 0));
+    } finally { globalThis.fetch = originalFetch; }
+  });
+  it("does not treat unknown heat as changed data", () => {
+    const unknown = { snapshotId: "s", capturedAt: "2026-12-19T00:00:00Z", retailPriceUsd: null, wholesalePriceUsd: null, soldCountNumeric: null, contributionMarginPct: null, freshness: "live", receiptIds: [], heatScore: 0 };
+    assert.equal(computeWatchlistDelta({ ...unknown, heatScore: 66 }, unknown).hasComparableData, false);
+  });
+});

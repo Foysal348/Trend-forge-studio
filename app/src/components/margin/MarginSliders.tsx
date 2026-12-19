@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { calculateMargin } from "@/lib/margin/engine";
 import type {
   MarginInput,
   MarginOutput,
   MarginScenario,
-  MarginSensitivityPoint,
   ValueOrigin,
 } from "@/types/trendforge";
 
@@ -154,167 +154,6 @@ function round2(n: number): number {
   return Math.round(safe * 100) / 100;
 }
 
-function buildScenario(
-  name: MarginScenario["name"],
-  label: string,
-  assumptionsNote: string,
-  input: MarginInput,
-  priceMult: number,
-  cpaMult: number,
-  returnDeltaPct: number
-): MarginScenario {
-  const sellingPriceUsd = Math.max(0.01, round2(input.sellingPriceUsd * priceMult));
-  const adCpaUsd = Math.max(0, round2(input.adCpaUsd * cpaMult));
-  const returnRatePct = Math.max(
-    0,
-    Math.min(80, input.returnRatePct + returnDeltaPct)
-  );
-  const dutyPerUnit = input.supplierUnitCostUsd * (input.dutyRatePct / 100);
-  const landedUnitCostUsd = round2(
-    input.supplierUnitCostUsd +
-      input.freightPerUnitUsd +
-      dutyPerUnit +
-      input.prepPerUnitUsd +
-      (input.otherCostPerUnitUsd ?? 0)
-  );
-  const feePct = (input.marketplaceFeePct + input.paymentFeePct) / 100;
-  const totalFeesPerUnitUsd = round2(sellingPriceUsd * feePct);
-  const expectedReturnCostPerUnitUsd = round2(
-    (returnRatePct / 100) * (landedUnitCostUsd + sellingPriceUsd * 0.15)
-  );
-  const contributionProfitPerUnitUsd = round2(
-    sellingPriceUsd -
-      landedUnitCostUsd -
-      totalFeesPerUnitUsd -
-      adCpaUsd -
-      expectedReturnCostPerUnitUsd
-  );
-  const contributionMarginPct =
-    sellingPriceUsd > 0
-      ? round2((contributionProfitPerUnitUsd / sellingPriceUsd) * 100)
-      : null;
-  const totalUnitCapital = landedUnitCostUsd + adCpaUsd;
-  const roiPct =
-    totalUnitCapital > 0
-      ? round2((contributionProfitPerUnitUsd / totalUnitCapital) * 100)
-      : null;
-
-  const denom = Math.max(0.05, 1 - feePct);
-  const breakEvenPriceUsd = round2(
-    (landedUnitCostUsd + adCpaUsd + expectedReturnCostPerUnitUsd) / denom
-  );
-  const preAdContribution =
-    sellingPriceUsd -
-    landedUnitCostUsd -
-    totalFeesPerUnitUsd -
-    expectedReturnCostPerUnitUsd;
-  const breakEvenRoas =
-    preAdContribution > 0
-      ? round2(sellingPriceUsd / preAdContribution)
-      : null;
-
-  const moq = Math.max(1, Math.round(input.moq));
-  const cashTiedUpUsd = round2(landedUnitCostUsd * moq);
-  const monthlyNetProfitAtMoqUsd = round2(contributionProfitPerUnitUsd * moq);
-
-  return {
-    name,
-    label,
-    assumptionsNote,
-    sellingPriceUsd,
-    adCpaUsd,
-    landedUnitCostUsd,
-    totalFeesPerUnitUsd,
-    expectedReturnCostPerUnitUsd,
-    contributionProfitPerUnitUsd,
-    contributionMarginPct,
-    roiPct,
-    breakEvenPriceUsd,
-    breakEvenRoas,
-    cashTiedUpUsd,
-    monthlyNetProfitAtMoqUsd,
-    profitable: contributionProfitPerUnitUsd > 0,
-  };
-}
-
-function computeLocalMarginPreview(input: MarginInput): MarginOutput {
-  const base = buildScenario(
-    "base",
-    "Base Case",
-    "Current observed & assumed inputs",
-    input,
-    1,
-    1,
-    0
-  );
-  const upside = buildScenario(
-    "upside",
-    "Upside",
-    "+8% price power · -20% ad CPA",
-    input,
-    1.08,
-    0.8,
-    -1
-  );
-  const downside = buildScenario(
-    "downside",
-    "Downside Stress",
-    "-10% price pressure · +35% CPA · +4% returns",
-    input,
-    0.9,
-    1.35,
-    4
-  );
-
-  const maxCpa = Math.max(20, Math.ceil(input.sellingPriceUsd * 0.75));
-  const steps = 12;
-  const sensitivityPoints: MarginSensitivityPoint[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const adCpaUsd = round2((maxCpa / steps) * i);
-    const profitPerUnitUsd = round2(
-      base.sellingPriceUsd -
-        base.landedUnitCostUsd -
-        base.totalFeesPerUnitUsd -
-        base.expectedReturnCostPerUnitUsd -
-        adCpaUsd
-    );
-    const marginPct =
-      base.sellingPriceUsd > 0
-        ? round2((profitPerUnitUsd / base.sellingPriceUsd) * 100)
-        : null;
-    sensitivityPoints.push({ adCpaUsd, profitPerUnitUsd, marginPct });
-  }
-
-  const warnings: string[] = [];
-  if (!base.profitable) {
-    warnings.push("Base case is unprofitable after landed cost, fees, and ad CPA.");
-  } else if (!downside.profitable) {
-    warnings.push(
-      "Downside stress flips this deal negative — sensitive to PPC inflation or price cuts."
-    );
-  }
-  if (base.cashTiedUpUsd > 500) {
-    warnings.push(
-      `MOQ ties up $${base.cashTiedUpUsd.toFixed(0)} in inventory capital (above a $500 starter budget).`
-    );
-  }
-
-  return {
-    base,
-    upside,
-    downside,
-    sensitivityPoints,
-    warnings,
-    assumptionsIncomplete: input.sellingPriceUsd <= 0 || input.supplierUnitCostUsd <= 0,
-    excludedCosts: [
-      "Fixed monthly software/storefront subscriptions",
-      "Samples, photography, and upfront trademark/LLC fees",
-    ],
-    computedAt: new Date().toISOString(),
-    llmTokensUsed: 0,
-  };
-}
-
 function formatMoney(n: unknown): string {
   const safe = toFiniteNumberOrNull(n);
   if (safe === null) return "N/A";
@@ -328,33 +167,25 @@ export function MarginSliders({
   onForgeCreative,
 }: MarginSlidersProps) {
   const [input, setInput] = useState<MarginInput>(initialInput);
-  const [output, setOutput] = useState<MarginOutput>(() =>
-    computeLocalMarginPreview(initialInput)
-  );
-  const [syncStatus, setSyncStatus] = useState<"synced" | "syncing" | "local">(
-    "local"
-  );
+  const [previousInitial, setPreviousInitial] = useState(initialInput);
+  const [syncStatus, setSyncStatus] = useState<"synced" | "syncing" | "local">("local");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-
+  const output = useMemo(() => calculateMargin(input), [input]);
   const onMarginChangeRef = useRef(onMarginChange);
-  onMarginChangeRef.current = onMarginChange;
-  const lastEmittedInputRef = useRef<MarginInput | null>(null);
+  useEffect(() => { onMarginChangeRef.current = onMarginChange; }, [onMarginChange]);
 
-  // Sync if parent selects a new SKU or updates external inputs (ignoring our own echoes)
-  useEffect(() => {
-    if (lastEmittedInputRef.current === initialInput) return;
-    setInput(initialInput);
-    const preview = computeLocalMarginPreview(initialInput);
-    setOutput(preview);
-    setSyncStatus("local");
-  }, [initialInput]);
+  // External selection updates input before paint; parent echoes reuse the same object.
+  if (previousInitial !== initialInput) {
+    setPreviousInitial(initialInput);
+    if (initialInput !== input) {
+      setInput(initialInput);
+      setSyncStatus("local");
+    }
+  }
 
   // Debounced deterministic POST /api/margin with instant local fallback
   useEffect(() => {
-    const localPreview = computeLocalMarginPreview(input);
-    setOutput(localPreview);
-    lastEmittedInputRef.current = input;
-    onMarginChangeRef.current?.(input, localPreview);
+    onMarginChangeRef.current?.(input, output);
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -366,15 +197,15 @@ export function MarginSliders({
           body: JSON.stringify(input),
           signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         if (!res.ok) {
           setSyncStatus("local");
           return;
         }
         const serverData = (await res.json()) as MarginOutput;
+        if (controller.signal.aborted) return;
         if (serverData && serverData.base && serverData.downside) {
-          setOutput(serverData);
           setSyncStatus("synced");
-          lastEmittedInputRef.current = input;
           onMarginChangeRef.current?.(input, serverData);
         } else {
           setSyncStatus("local");
@@ -390,10 +221,11 @@ export function MarginSliders({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [input]);
+  }, [input, output]);
 
   const handleFieldChange = (field: NumericMarginField, rawValue: number) => {
     const safeVal = Number.isFinite(rawValue) ? Math.max(0, rawValue) : 0;
+    setSyncStatus("local");
     setInput((prev) => ({
       ...prev,
       [field]: field === "moq" ? Math.max(1, Math.round(safeVal)) : safeVal,
@@ -496,19 +328,19 @@ export function MarginSliders({
         <div>
           <div className="tf-row" style={{ gap: 8, marginBottom: 4 }}>
             <span className="tf-zero-llm-badge">
-              ⚡ 0 LLM Tokens · Deterministic Query()
+              âš¡ 0 LLM Tokens Â· Deterministic Query()
             </span>
             <span className="tf-badge tf-badge--muted tf-mono">
               {syncStatus === "synced"
                 ? "Synced /api/margin"
                 : syncStatus === "syncing"
-                  ? "Syncing…"
+                  ? "Syncingâ€¦"
                   : "Instant preview"}
             </span>
           </div>
           <h2 className="tf-card-title">
             True Landed-Cost & Downside Margin Simulator
-            {input.skuTitle ? ` · ${input.skuTitle}` : ""}
+            {input.skuTitle ? ` Â· ${input.skuTitle}` : ""}
           </h2>
         </div>
 
@@ -518,7 +350,7 @@ export function MarginSliders({
             className="tf-btn tf-btn--primary"
             onClick={() => onForgeCreative(input, output)}
           >
-            Forge Ad Creatives →
+            Forge Ad Creatives â†’
           </button>
         )}
       </div>
@@ -531,7 +363,7 @@ export function MarginSliders({
             profitable in Base ({formatMoney(output.base.contributionProfitPerUnitUsd)}
             /unit), but flips unprofitable in Downside (
             {formatMoney(output.downside.contributionProfitPerUnitUsd)}/unit) if
-            ad CPA rises 35% or price drops 10%.
+            ad CPA rises 25% or price drops 15%.
           </div>
         </div>
       )}
@@ -767,7 +599,7 @@ export function MarginSliders({
                   Ad CPA Sensitivity Curve
                 </h3>
                 <p style={{ fontSize: 11.5, color: "var(--tf-text-muted)" }}>
-                  Profit/unit as paid acquisition cost rises · Break-even CPA:{" "}
+                  Profit/unit as paid acquisition cost rises Â· Break-even CPA:{" "}
                   <strong className="tf-mono tf-text-amber">
                     ${chart.breakEvenCpa.toFixed(2)}
                   </strong>
@@ -778,7 +610,7 @@ export function MarginSliders({
                 if (cpa === null) return null;
                 return (
                   <span className="tf-badge tf-badge--cyan tf-mono">
-                    CPA ${cpa.toFixed(2)} →{" "}
+                    CPA ${cpa.toFixed(2)} â†’{" "}
                     {formatMoney(hoveredPoint.profitPerUnitUsd)}/unit
                   </span>
                 );
@@ -924,7 +756,7 @@ export function MarginSliders({
             <div className="tf-alert tf-alert--amber">
               <div className="tf-stack-sm" style={{ gap: 3 }}>
                 {output.warnings.map((w, i) => (
-                  <div key={`${i}-${w.slice(0, 16)}`}>• {w}</div>
+                  <div key={`${i}-${w.slice(0, 16)}`}>â€¢ {w}</div>
                 ))}
               </div>
             </div>
@@ -932,7 +764,7 @@ export function MarginSliders({
 
           {output.excludedCosts.length > 0 && (
             <div style={{ fontSize: 11.5, color: "var(--tf-text-dim)" }}>
-              Excluded from unit contribution: {output.excludedCosts.join(" · ")}
+              Excluded from unit contribution: {output.excludedCosts.join(" Â· ")}
             </div>
           )}
         </div>

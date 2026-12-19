@@ -73,14 +73,11 @@ export function HeatScore({ heatScore, niche }: HeatScoreProps) {
   const [displayScore, setDisplayScore] = useState<number>(targetScore);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      setDisplayScore(targetScore);
-      return;
-    }
+    if (typeof window === "undefined") return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
-      setDisplayScore(targetScore);
-      return;
+      const frame = window.requestAnimationFrame(() => setDisplayScore(targetScore));
+      return () => window.cancelAnimationFrame(frame);
     }
 
     let frameId = 0;

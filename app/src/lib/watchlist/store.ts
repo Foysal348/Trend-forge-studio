@@ -10,6 +10,14 @@ import type {
 
 const WATCHLIST_DIR = path.join(process.cwd(), "data");
 const WATCHLIST_FILE = path.join(WATCHLIST_DIR, "watchlist.json");
+let memoryStore: WatchlistFileShape | null = null;
+let mutationQueue = Promise.resolve();
+
+function mutate<T>(operation: () => Promise<T>): Promise<T> {
+  const result = mutationQueue.then(operation);
+  mutationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 interface WatchlistFileShape {
   version: 1;
@@ -83,7 +91,7 @@ export function computeWatchlistDelta(
   const hasObservedHeat =
     Number.isFinite(prev.heatScore) &&
     Number.isFinite(next.heatScore) &&
-    (prev.heatScore > 0 || next.heatScore > 0);
+    prev.heatScore > 0 && next.heatScore > 0;
 
   const heatScoreDelta = hasObservedHeat
     ? round2(next.heatScore - prev.heatScore)
@@ -147,6 +155,7 @@ export function computeWatchlistDelta(
 }
 
 async function readStore(): Promise<WatchlistFileShape> {
+  if (memoryStore) return { ...memoryStore, items: [...memoryStore.items] };
   try {
     const raw = await fs.readFile(WATCHLIST_FILE, "utf-8");
     if (!raw.trim()) {
@@ -179,7 +188,7 @@ async function readStore(): Promise<WatchlistFileShape> {
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
     if (code !== "ENOENT") {
-      console.error("[watchlist/store] Failed to read watchlist.json:", err);
+      console.error("[watchlist/store] Failed to read watchlist.json", code ?? "invalid content");
     }
   }
   return {
@@ -190,19 +199,20 @@ async function readStore(): Promise<WatchlistFileShape> {
 }
 
 async function writeStore(items: WatchlistItem[]): Promise<void> {
-  await fs.mkdir(WATCHLIST_DIR, { recursive: true });
   const payload: WatchlistFileShape = {
     version: 1,
     updatedAt: new Date().toISOString(),
     items,
   };
   const tmpPath = `${WATCHLIST_FILE}.${crypto.randomUUID().slice(0, 8)}.tmp`;
+  memoryStore = payload;
   try {
+    await fs.mkdir(WATCHLIST_DIR, { recursive: true });
     await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), "utf-8");
     await fs.rename(tmpPath, WATCHLIST_FILE);
-  } catch (err) {
+  } catch {
     await fs.unlink(tmpPath).catch(() => undefined);
-    throw err;
+    // Serverless deployments have read-only application files; retain process-local state.
   }
 }
 
@@ -235,7 +245,7 @@ export async function getWatchlistItem(
   return items.find((item) => item.id === id) ?? null;
 }
 
-export async function addWatchlistItem(
+async function addWatchlistItemInternal(
   item: WatchlistItem,
 ): Promise<WatchlistItem> {
   const store = await readStore();
@@ -269,7 +279,7 @@ export async function addWatchlistItem(
   return hydrated;
 }
 
-export async function removeWatchlistItem(id: string): Promise<boolean> {
+async function removeWatchlistItemInternal(id: string): Promise<boolean> {
   const store = await readStore();
   const nextItems = store.items.filter((item) => item.id !== id);
   if (nextItems.length === store.items.length) {
@@ -279,7 +289,7 @@ export async function removeWatchlistItem(id: string): Promise<boolean> {
   return true;
 }
 
-export async function appendSnapshot(
+async function appendSnapshotInternal(
   id: string,
   snapshot: WatchlistSnapshot,
 ): Promise<WatchlistItem | null> {
@@ -298,3 +308,7 @@ export async function appendSnapshot(
   await writeStore(store.items);
   return updated;
 }
+
+export function addWatchlistItem(item: WatchlistItem) { return mutate(() => addWatchlistItemInternal(item)); }
+export function removeWatchlistItem(id: string) { return mutate(() => removeWatchlistItemInternal(id)); }
+export function appendSnapshot(id: string, snapshot: WatchlistSnapshot) { return mutate(() => appendSnapshotInternal(id, snapshot)); }

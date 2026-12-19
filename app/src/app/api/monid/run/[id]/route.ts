@@ -21,6 +21,8 @@ export async function GET(
     const queryEndpoint = req.nextUrl.searchParams.get("endpoint")?.trim() || undefined;
     const persisted = await getRunRecord(runId);
 
+    if (!persisted) return NextResponse.json({ error: "Run not found" }, { status: 404 });
+
     // monid#263: Pass expected provider/endpoint metadata so pollRun enforces ownership & target match
     const expectedProvider = queryProvider ?? persisted?.provider;
     const expectedEndpoint = queryEndpoint ?? persisted?.endpoint;
@@ -34,9 +36,9 @@ export async function GET(
       receipt: result.receipt,
       data: result.data,
     });
-  } catch (err) {
+  } catch {
     const message =
-      err instanceof Error ? err.message : "Failed to poll Monid run";
+      "Failed to poll Monid run";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -40,9 +40,9 @@ function CircuitBackgroundCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeRgbRef = useRef(activeRgb);
-  activeRgbRef.current = activeRgb;
   const scanningRef = useRef(isScanning);
-  scanningRef.current = isScanning;
+  useEffect(() => { activeRgbRef.current = activeRgb; }, [activeRgb]);
+  useEffect(() => { scanningRef.current = isScanning; }, [isScanning]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -229,7 +229,7 @@ export function LiveOrchestrationGraph({
       title: "0-LLM Margin Engine",
       badge: "0 TOKENS",
       tags: ["True Landed Cost", "Break-Even ROAS", "Base / Upside / Downside"],
-      metric: "Deterministic Query()",
+      metric: "Deterministic calculation",
     },
     creative: {
       title: "OpenUI + Ad Studio",

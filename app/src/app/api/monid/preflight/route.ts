@@ -33,10 +33,10 @@ const MEDIA_SOURCES: Array<"minimax" | "elevenlabs" | "heygen"> = [
 const PREFLIGHT_CACHE_TTL_SEC = 300;
 
 function getSpecForSource(source: PreflightSource): EndpointSpec | null {
-  if (source in MONID_DATA_ENDPOINTS) {
+  if (Object.hasOwn(MONID_DATA_ENDPOINTS, source)) {
     return MONID_DATA_ENDPOINTS[source as SourcePlatform];
   }
-  if (source in MONID_MEDIA_ENDPOINTS) {
+  if (Object.hasOwn(MONID_MEDIA_ENDPOINTS, source)) {
     return MONID_MEDIA_ENDPOINTS[
       source as "minimax" | "elevenlabs" | "heygen"
     ];
@@ -106,9 +106,9 @@ export async function POST(req: NextRequest) {
       items,
       totalEstimatedCostUsd,
     });
-  } catch (err) {
+  } catch {
     const message =
-      err instanceof Error ? err.message : "Failed to run Monid preflight";
+      "Failed to run Monid preflight";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

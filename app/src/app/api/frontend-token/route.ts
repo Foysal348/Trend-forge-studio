@@ -15,7 +15,7 @@ export async function POST() {
     // A missing THESYS_API_KEY has no status: let it surface as is.
     const status = (error as { status?: number }).status;
     if (status === undefined) throw error;
-    console.error("[frontend-token] mint failed:", status, (error as Error).message);
+    console.error("[frontend-token] mint failed:", status);
     return NextResponse.json({ error: { message: (error as Error).message } }, { status });
   }
 }

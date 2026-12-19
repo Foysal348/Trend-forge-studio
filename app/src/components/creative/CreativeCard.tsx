@@ -1,5 +1,7 @@
 "use client";
 
+import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
+
 import React, { useEffect, useRef, useState } from "react";
 import type {
   CreativeModality,
@@ -45,15 +47,11 @@ const ESTIMATED_COSTS: Record<
   },
 };
 
-function isSafeMediaUrl(url?: string): boolean {
-  if (!url) return false;
-  if (url.startsWith("/") && !url.startsWith("//")) return true;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
+function safeMediaUrl(url?: string): string | null {
+  if (!url) return null;
+  if (/^\/generated\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(url)) return url;
+  if (/^data:(?:image\/(?:png|jpeg|webp|gif|avif)|audio\/(?:mpeg|wav|ogg|mp4|webm|aac|flac)|video\/(?:mp4|webm|quicktime));base64,[A-Za-z0-9+/=]+$/.test(url)) return url;
+  return sanitizeHttpUrl(url) ?? null;
 }
 
 function getAssetStatusMeta(
@@ -168,7 +166,7 @@ export function CreativeCard({
 
   const requestGeneration = (modalities: CreativeModality[]) => {
     const requiresPaidApproval = modalities.some(
-      (m) => m === "voice" || m === "video"
+      (m) => m !== "brief"
     );
     if (requiresPaidApproval) {
       setPendingPaidModalities(modalities);
@@ -203,7 +201,7 @@ export function CreativeCard({
     const isGenerating = loadingModality === modality;
     const statusMeta = getAssetStatusMeta(asset, isGenerating);
     const durableUrl =
-      asset && isSafeMediaUrl(asset.localUrl) ? asset.localUrl : null;
+      asset ? safeMediaUrl(asset.localUrl) : null;
 
     return (
       <div
@@ -1093,7 +1091,7 @@ export function CreativeCard({
                 lineHeight: 1.5,
               }}
             >
-              Review the estimated Monid charges before running paid voice/video
+              Review the estimated Monid charges before running paid media
               providers. Assets are persisted locally immediately after
               generation.
             </p>

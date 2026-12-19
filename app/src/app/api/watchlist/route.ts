@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { sanitizeHttpUrl } from "@/lib/safe-url.mjs";
 import {
   addWatchlistItem,
   listWatchlist,
@@ -33,10 +34,11 @@ const CreateWatchlistSchema = z.object({
   id: z.string().min(1).optional(),
   niche: z.string().trim().min(1),
   skuId: z.string().trim().min(1),
+  wholesaleListingId: z.string().trim().min(1).optional(),
   title: z.string().trim().min(1),
   retailPlatform: z.enum(["amazon", "tiktok_shop"]),
   matchStatus: MatchStatusSchema.default("MATCH_POSSIBLE"),
-  imageUrl: z.string().url().optional(),
+  imageUrl: z.string().url().refine((url) => /^https?:\/\//i.test(url)).optional(),
   createdAt: z.string().optional(),
   snapshots: z.array(SnapshotInputSchema).optional(),
   initialSnapshot: SnapshotInputSchema.optional(),
@@ -100,10 +102,11 @@ export async function POST(req: Request) {
     id: data.id ?? `wl_${crypto.randomUUID().slice(0, 10)}`,
     niche: data.niche,
     skuId: data.skuId,
+    wholesaleListingId: data.wholesaleListingId,
     title: data.title,
     retailPlatform: data.retailPlatform,
     matchStatus: data.matchStatus,
-    imageUrl: data.imageUrl,
+    imageUrl: sanitizeHttpUrl(data.imageUrl),
     createdAt: data.createdAt ?? new Date().toISOString(),
     snapshots,
     latestDelta: null,

@@ -7,7 +7,7 @@ import type {
   RedditDiscussion,
   SourcePlatform,
 } from "@/types/trendforge";
-import { sanitizeHttpUrl } from "@/lib/monid/client";
+import { sanitizeHttpUrl } from "../safe-url.mjs";
 
 export interface NormalizerContext {
   region: string;
@@ -77,10 +77,10 @@ export function parseCompactCount(raw: unknown): number | null {
   if (typeof raw !== "string") {
     return null;
   }
-  const match = raw.match(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*([kKmMbB])?/);
+  const match = raw.match(/(-?\d[\d,]*(?:\.\d+)?)\s*([kKmMbB])?/);
   if (!match) return null;
   const base = Number.parseFloat(match[1].replace(/,/g, ""));
-  if (!Number.isFinite(base)) return null;
+  if (!Number.isFinite(base) || base < 0) return null;
   const suffix = (match[2] ?? "").toUpperCase();
   if (suffix === "K") return Math.round(base * 1_000);
   if (suffix === "M") return Math.round(base * 1_000_000);

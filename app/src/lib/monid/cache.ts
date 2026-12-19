@@ -60,9 +60,9 @@ async function writeFileAtomic(filePath: string, content: string): Promise<void>
   try {
     await fs.writeFile(tmpPath, content, "utf8");
     await fs.rename(tmpPath, filePath);
-  } catch {
+  } catch (error) {
     await fs.unlink(tmpPath).catch(() => {});
-    await fs.writeFile(filePath, content, "utf8");
+    throw error;
   }
 }
 
@@ -184,13 +184,13 @@ async function readRunsStore(): Promise<Record<string, PersistedRunRecord>> {
         const raw = await fs.readFile(getRunsFilePath(), "utf8");
         const parsed = JSON.parse(raw) as unknown;
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          runsMemoryCache = parsed as Record<string, PersistedRunRecord>;
+          runsMemoryCache = Object.assign(Object.create(null), parsed) as Record<string, PersistedRunRecord>;
           return runsMemoryCache;
         }
       } catch {
         // File does not exist yet or is corrupted/unreadable
       }
-      runsMemoryCache = {};
+      runsMemoryCache = Object.create(null) as Record<string, PersistedRunRecord>;
       return runsMemoryCache;
     })();
   }
@@ -227,7 +227,7 @@ export async function getRunRecord(
   runId: string
 ): Promise<PersistedRunRecord | null> {
   const store = await readRunsStore();
-  return store[runId] ?? null;
+  return Object.hasOwn(store, runId) ? store[runId] : null;
 }
 
 export async function updateRunRecord(
@@ -235,7 +235,7 @@ export async function updateRunRecord(
   patch: Partial<PersistedRunRecord>
 ): Promise<PersistedRunRecord | null> {
   const store = await readRunsStore();
-  const existing = store[runId];
+  const existing = Object.hasOwn(store, runId) ? store[runId] : undefined;
   if (!existing) {
     return null;
   }

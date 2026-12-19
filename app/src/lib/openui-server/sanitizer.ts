@@ -113,6 +113,13 @@ export function sanitizeOpenUILang(text: string): string {
     "$1",
   );
 
+  // Drop conversational tail after a complete line-oriented assignment.
+  const programLines = cleaned.split("\n");
+  const lastStatement = programLines.findLastIndex((line) => OPENUI_STATEMENT_REGEX.test(line.trim()));
+  if (lastStatement >= 0 && /\)\s*$/.test(programLines[lastStatement])) {
+    cleaned = programLines.slice(0, lastStatement + 1).join("\n");
+  }
+
   // 5. Trim and cap length on a clean line boundary (#1980)
   cleaned = cleaned.trim();
   if (cleaned.length > MAX_OPENUI_OUTPUT_CHARS) {
