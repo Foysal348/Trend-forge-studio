@@ -17,6 +17,11 @@ import {
   setCacheEntry,
 } from "@/lib/monid/cache";
 import {
+  checkPublicSpendGuard,
+  extractClientIp,
+  recordGlobalSpend,
+} from "@/lib/security/rate-limit";
+import {
   inspectEndpoint,
   isEndpointWhitelisted,
   MONID_DATA_ENDPOINTS,
@@ -153,6 +158,23 @@ export async function POST(req: NextRequest) {
         ? body.maxCostUsd
         : 0.05;
     const forceRefresh = Boolean(body.forceRefresh);
+    const guard = checkPublicSpendGuard({
+      ip: extractClientIp(req),
+      routeKey: "monid_run",
+      maxPerWindow: 12,
+      estimatedSpendUsd: forceRefresh ? Math.min(maxCostUsd, 0.02) : 0,
+    });
+    if (!guard.allowed) {
+      return NextResponse.json(
+        { error: { message: guard.reason ?? "Rate limit exceeded." } },
+        {
+          status: guard.status,
+          headers: guard.retryAfterSec
+            ? { "Retry-After": String(guard.retryAfterSec) }
+            : undefined,
+        }
+      );
+    }
     const requestedSources: SourcePlatform[] =
       Array.isArray(body.sources) && body.sources.length > 0
         ? Array.from(
@@ -578,6 +600,7 @@ export async function POST(req: NextRequest) {
     const totalActualCostUsd = Number(
       receipts.reduce((sum, r) => sum + r.actualCostUsd, 0).toFixed(6)
     );
+    recordGlobalSpend(totalActualCostUsd);
 
     const result: NicheScanResult = {
       scanId,

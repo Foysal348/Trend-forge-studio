@@ -1415,3 +1415,10 @@ body,
 .tf-reveal > *:nth-child(4) {
   animation-delay: 135ms;
 }
+
+
+@media (max-width: 768px) {
+  .tf-header {
+    position: static;
+  }
+}

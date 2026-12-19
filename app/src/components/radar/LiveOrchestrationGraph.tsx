@@ -405,7 +405,7 @@ export function LiveOrchestrationGraph({
           position: "relative",
           zIndex: 3,
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
           gap: "10px",
           marginBottom: "14px",
         }}

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateCreativePack } from "@/lib/creative/generator";
+import {
+  checkPublicSpendGuard,
+  extractClientIp,
+  recordGlobalSpend,
+} from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -51,6 +56,32 @@ export async function POST(req: Request) {
     );
   }
 
+  const hasPaidModality = parsed.data.modalities.some((m) => m !== "brief");
+  if (hasPaidModality && parsed.data.confirmedPaid === true) {
+    const guard = checkPublicSpendGuard({
+      ip: extractClientIp(req),
+      routeKey: "creative_paid",
+      maxPerWindow: 6,
+      estimatedSpendUsd: Math.min(parsed.data.maxCostUsd, 0.25),
+    });
+    if (!guard.allowed) {
+      return NextResponse.json(
+        { error: { message: guard.reason ?? "Paid creative rate limit exceeded." } },
+        {
+          status: guard.status,
+          headers: guard.retryAfterSec
+            ? { "Retry-After": String(guard.retryAfterSec) }
+            : undefined,
+        }
+      );
+    }
+  }
+
   const pack = await generateCreativePack(parsed.data);
+  const settledUsd = (pack.receipts ?? []).reduce(
+    (sum, r) => sum + (Number.isFinite(r.actualCostUsd) ? r.actualCostUsd : 0),
+    0
+  );
+  recordGlobalSpend(settledUsd);
   return NextResponse.json(pack, { status: 200 });
 }

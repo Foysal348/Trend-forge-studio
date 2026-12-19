@@ -459,3 +459,46 @@ describe("Audit regressions (zero network spend)", () => {
     assert.equal(computeWatchlistDelta({ ...unknown, heatScore: 66 }, unknown).hasComparableData, false);
   });
 });
+
+
+describe("Public Spend Guard (IP Rate Limit & Daily Cap)", async () => {
+  const {
+    checkPublicSpendGuard,
+    recordGlobalSpend,
+    resetGuardStateForTests,
+  } = await import("../security/rate-limit.ts");
+
+  it("enforces per-IP hourly throttling for non-localhost clients and blocks on global daily cap", () => {
+    resetGuardStateForTests();
+    const ip = "203.0.113.42";
+
+    assert.equal(
+      checkPublicSpendGuard({ ip, routeKey: "test_run", maxPerWindow: 2 }).allowed,
+      true
+    );
+    assert.equal(
+      checkPublicSpendGuard({ ip, routeKey: "test_run", maxPerWindow: 2 }).allowed,
+      true
+    );
+    const third = checkPublicSpendGuard({
+      ip,
+      routeKey: "test_run",
+      maxPerWindow: 2,
+    });
+    assert.equal(third.allowed, false);
+    assert.equal(third.status, 429);
+
+    // Global daily cap enforcement
+    recordGlobalSpend(1.5);
+    const overCap = checkPublicSpendGuard({
+      ip: "127.0.0.1",
+      routeKey: "test_cap",
+      maxPerWindow: 10,
+      estimatedSpendUsd: 0.05,
+    });
+    assert.equal(overCap.allowed, false);
+    assert.equal(overCap.status, 429);
+
+    resetGuardStateForTests();
+  });
+});
