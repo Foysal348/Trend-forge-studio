@@ -1,0 +1,253 @@
+"use client";
+
+import React from "react";
+import { createLibrary, defineComponent } from "@openuidev/react-lang";
+import { z } from "zod/v4";
+
+function safeUrl(url?: string): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+const DecisionBanner = defineComponent({
+  name: "DecisionBanner",
+  description:
+    "Top executive verdict banner for a product niche or SKU decision.",
+  props: z.object({
+    verdict: z.string(),
+    headline: z.string(),
+    summary: z.string(),
+    confidence: z.string().optional(),
+  }),
+  component: ({ props }) => {
+    const upper = (props.verdict || "").toUpperCase();
+    const tone =
+      upper.includes("BUY") || upper.includes("PASS") || upper.includes("GO")
+        ? "var(--tf-green, #10b981)"
+        : upper.includes("AVOID") ||
+            upper.includes("TRAP") ||
+            upper.includes("NO")
+          ? "var(--tf-red, #f43f5e)"
+          : "var(--tf-amber, #f59e0b)";
+
+    return (
+      <div
+        className="tf-card"
+        style={{
+          borderLeft: `4px solid ${tone}`,
+          padding: "1rem 1.25rem",
+          marginBottom: "0.9rem",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            marginBottom: "0.4rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <span
+            className="tf-badge"
+            style={{
+              background: "rgba(255,255,255,0.06)",
+              color: tone,
+              border: `1px solid ${tone}`,
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              letterSpacing: "0.04em",
+            }}
+          >
+            {props.verdict}
+          </span>
+          {props.confidence ? (
+            <span style={{ fontSize: "0.78rem", color: "var(--tf-muted, #94a3b8)" }}>
+              Confidence: {props.confidence}
+            </span>
+          ) : null}
+        </div>
+        <h3 style={{ fontSize: "1.08rem", fontWeight: 700, marginBottom: "0.35rem" }}>
+          {props.headline}
+        </h3>
+        <p style={{ fontSize: "0.9rem", color: "var(--tf-muted, #94a3b8)", lineHeight: 1.55 }}>
+          {props.summary}
+        </p>
+      </div>
+    );
+  },
+});
+
+const MetricTile = defineComponent({
+  name: "MetricTile",
+  description: "Displays a grounded metric with label, value, and source tag.",
+  props: z.object({
+    label: z.string(),
+    value: z.string(),
+    note: z.string().optional(),
+    tone: z.string().optional(),
+  }),
+  component: ({ props }) => {
+    const toneColor =
+      props.tone === "positive"
+        ? "var(--tf-green, #10b981)"
+        : props.tone === "negative"
+          ? "var(--tf-red, #f43f5e)"
+          : props.tone === "accent"
+            ? "var(--tf-cyan, #06b6d4)"
+            : "var(--tf-text, #f1f5f9)";
+
+    return (
+      <div
+        className="tf-card"
+        style={{
+          padding: "0.85rem 1rem",
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.25rem",
+        }}
+      >
+        <span style={{ fontSize: "0.75rem", color: "var(--tf-muted, #94a3b8)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+          {props.label}
+        </span>
+        <span className="tf-num" style={{ fontSize: "1.25rem", fontWeight: 700, color: toneColor }}>
+          {props.value}
+        </span>
+        {props.note ? (
+          <span style={{ fontSize: "0.76rem", color: "var(--tf-muted, #94a3b8)" }}>
+            {props.note}
+          </span>
+        ) : null}
+      </div>
+    );
+  },
+});
+
+const InsightBullet = defineComponent({
+  name: "InsightBullet",
+  description: "A grounded finding or risk bullet with optional verified source link.",
+  props: z.object({
+    category: z.string(),
+    text: z.string(),
+    sourceUrl: z.string().optional(),
+  }),
+  component: ({ props }) => {
+    const href = safeUrl(props.sourceUrl);
+    return (
+      <div
+        style={{
+          padding: "0.65rem 0.85rem",
+          borderRadius: "10px",
+          background: "rgba(255,255,255,0.03)",
+          border: "1px solid var(--tf-border, rgba(255,255,255,0.08))",
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.25rem",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", alignItems: "center" }}>
+          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--tf-cyan, #06b6d4)", textTransform: "uppercase" }}>
+            {props.category}
+          </span>
+          {href ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ fontSize: "0.74rem", color: "var(--tf-accent, #ff6b2c)", textDecoration: "underline" }}
+            >
+              Source ↗
+            </a>
+          ) : null}
+        </div>
+        <p style={{ fontSize: "0.88rem", color: "var(--tf-text, #f1f5f9)", lineHeight: 1.5 }}>
+          {props.text}
+        </p>
+      </div>
+    );
+  },
+});
+
+const StrategistBoard = defineComponent({
+  name: "StrategistBoard",
+  description: "Root container composing decision banner, metric tiles, and grounded insights.",
+  props: z.object({
+    title: z.string(),
+    subtitle: z.string().optional(),
+    children: z.array(z.any()).optional(),
+  }),
+  component: ({ props, renderNode }) => {
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.85rem",
+        }}
+      >
+        <div>
+          <h2 style={{ fontSize: "1.15rem", fontWeight: 700 }}>{props.title}</h2>
+          {props.subtitle ? (
+            <p style={{ fontSize: "0.84rem", color: "var(--tf-muted, #94a3b8)", marginTop: "0.2rem" }}>
+              {props.subtitle}
+            </p>
+          ) : null}
+        </div>
+        <div style={{ display: "grid", gap: "0.75rem" }}>
+          {Array.isArray(props.children)
+            ? props.children.map((child, idx) => (
+                <React.Fragment key={idx}>{renderNode(child)}</React.Fragment>
+              ))
+            : null}
+        </div>
+      </div>
+    );
+  },
+});
+
+export const trendforgeLibrary = createLibrary({
+  root: "StrategistBoard",
+  components: [StrategistBoard, DecisionBanner, MetricTile, InsightBullet],
+});
+
+export function buildGroundedOpenUILang(params: {
+  niche: string;
+  verdict: string;
+  heatScore: number;
+  confirmedCount: number;
+  needsReviewCount: number;
+  marginPct: number | null;
+  downsideProfit: number | null;
+  totalActualCostUsd: number;
+  topPainPoints: string[];
+  topSourceUrl?: string;
+}): string {
+  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ");
+  const marginStr =
+    params.marginPct !== null ? `${params.marginPct.toFixed(1)}%` : "Unknown";
+  const downsideStr =
+    params.downsideProfit !== null
+      ? `$${params.downsideProfit.toFixed(2)}/unit`
+      : "Unknown";
+  const pain1 = params.topPainPoints[0] || "Verify buyer complaints from live Reddit threads before ordering inventory.";
+  const pain2 = params.topPainPoints[1] || "Check pack-size and wattage equivalence between retail and 1688 listings.";
+  const urlArg = params.topSourceUrl ? `, "${esc(params.topSourceUrl)}"` : "";
+
+  return [
+    `root = StrategistBoard("${esc(params.niche)} — Live OpenUI Decision Screen", "Rendered via @openuidev/react-lang from verified Monid scan data", [banner, m1, m2, m3, i1, i2])`,
+    `banner = DecisionBanner("${esc(params.verdict)}", "Heat Score ${params.heatScore}/100 · ${params.confirmedCount} Confirmed Matches", "Isolated ${params.needsReviewCount} mismatched or incomplete listings into Needs Review. Total live Monid data spend: $${params.totalActualCostUsd.toFixed(4)}.", "Grounded in live Monid receipts")`,
+    `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "Deterministic 0-LLM landed cost", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
+    `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-15% price, +25% CPA, +2% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
+    `m3 = MetricTile("Monid Settled Spend", "$${params.totalActualCostUsd.toFixed(4)}", "Actual billed across live providers", "accent")`,
+    `i1 = InsightBullet("Buyer Pain Signal", "${esc(pain1)}"${urlArg})`,
+    `i2 = InsightBullet("Sourcing Guard", "${esc(pain2)}")`,
+  ].join("\n");
+}

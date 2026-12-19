@@ -1,0 +1,32 @@
+{
+  "package": "TrendForge Studio Deep Research and Validation",
+  "research_date": "2026-12-18",
+  "included_files": [
+    "README.md",
+    "01_EXECUTIVE_VERDICT.md",
+    "02_OPENUI_MONID_AUDIT.md",
+    "03_SELLER_PAIN_ADDITIONS.md",
+    "04_ENDPOINT_EVIDENCE.md",
+    "05_P1_P45_RECONCILIATION.md",
+    "06_BUILD_SPEC_QA.md",
+    "07_COMPETITORS_SUBMISSION.md",
+    "08_AGENT_PROMPT.md",
+    "09_SOURCES.md"
+  ],
+  "missing_inputs": [
+    "docs/plan/final-plan.md",
+    "research/synthesis/problems.md",
+    "research/synthesis/monid-live-test.md",
+    "research/synthesis/competitors.md"
+  ],
+  "not_verified": [
+    "P1-P45 item-by-item status/duplicates",
+    "four original Monid live endpoint receipts",
+    "Monid public registry health/p50/p95",
+    "current leaderboard vote counts",
+    "complete Monid GitHub issue/PR audit",
+    "MiniMax/ElevenLabs/HeyGen exact Monid endpoints and live runs",
+    "original team work split and timeline"
+  ],
+  "validation": "ZIP integrity test run after creation; research claims limited to cited public sources and explicit evidence scope."
+}

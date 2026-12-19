@@ -1,0 +1,21 @@
+﻿source,url,type,supports,evidence_level
+Burn The Chat leaderboard and rules,https://www.burnthechat.com/leaderboard/,Official primary,Rules/deadline/prizes; current vote extraction incomplete,L1
+Burn The Chat leaderboard API,https://www.burnthechat.com/api/leaderboard,Official API,Direct API could not be opened by web reader; vote counts not verified,Not verified
+OpenUI issues,https://github.com/thesysdev/openui/issues,GitHub primary,Current issues incl #1939-#1980,L1
+OpenUI PRs,https://github.com/thesysdev/openui/pulls,GitHub primary,PRs #1973/#1979/#1991 listed open; merge/release not confirmed,L1
+OpenUI issue #1939,https://github.com/thesysdev/openui/issues/1939,GitHub primary,Date-only FormatDate invents midnight,L1
+OpenUI issue #1940,https://github.com/thesysdev/openui/issues/1940,GitHub primary,Streaming parser counts redefined statement IDs multiple times,L1
+OpenUI issue #1944,https://github.com/thesysdev/openui/issues/1944,GitHub primary,Truncated redefinition at stream end differs from batch parser,L1
+OpenUI issue #1945,https://github.com/thesysdev/openui/issues/1945,GitHub primary,NBSP indentation causes streaming/batch parser divergence,L1
+OpenUI issue #1955,https://github.com/thesysdev/openui/issues/1955,GitHub primary,Persistent render errors can be lost after unchanged stream,L1
+OpenUI issue #1962,https://github.com/thesysdev/openui/issues/1962,GitHub primary,Unresolved citation markers can delete text,L1
+OpenUI issue #1963,https://github.com/thesysdev/openui/issues/1963,GitHub primary,Inline citation rendering,L1
+OpenUI issue #1968,https://github.com/thesysdev/openui/issues/1968,GitHub primary,GFM tables/links render raw in MarkDownRenderer,L1
+OpenUI issue #1972,https://github.com/thesysdev/openui/issues/1972,GitHub primary,DatePicker keyboard access,L1
+OpenUI issue #1978,https://github.com/thesysdev/openui/issues/1978,GitHub primary,Model note can swallow following statements,L1
+Monid repo,https://github.com/monid-ai/monid,GitHub primary,Discover price/health/p50/p95; usage settlement model; provider errors as data,L1
+Monid tools index,https://monid.ai/tools,Official catalog,Tool catalog overview,L1
+Monid TikTok directory,https://monid.ai/tools/tiktok-shop,Official catalog,Current crawl says no endpoints here yet; conflicts with older indexed content,L1
+Monid 1688 directory,https://monid.ai/tools/1688,Official catalog,Search index says no endpoints here yet; conflicts with older indexed content,L1
+Monid status,https://status.monid.ai/,Official status,Service-level uptime only; not endpoint-level health,L1
+Monid public registry,https://api.monid.ai/public/v1/endpoints?q=tiktok%20shop,Official API,Direct request not accessible in web reader; endpoint details not verified,Not verified

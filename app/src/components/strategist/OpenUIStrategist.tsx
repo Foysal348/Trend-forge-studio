@@ -1,0 +1,308 @@
+"use client";
+
+import React, { useCallback, useMemo, useState } from "react";
+import { Renderer } from "@openuidev/react-lang";
+import {
+  buildGroundedOpenUILang,
+  trendforgeLibrary,
+} from "@/lib/openui-library";
+import type {
+  MarginOutput,
+  NicheScanResult,
+} from "@/types/trendforge";
+
+export interface OpenUIStrategistProps {
+  scan: NicheScanResult | null;
+  marginOutput: MarginOutput | null;
+  selectedSkuTitle?: string;
+}
+
+const QUICK_PROMPTS = [
+  "Is this niche a trap or a real $500 launch opportunity?",
+  "Summarize the top buyer complaints and how our ad should counter them",
+  "What margin risks could wipe out profit on our first MOQ order?",
+];
+
+export function OpenUIStrategist({
+  scan,
+  marginOutput,
+  selectedSkuTitle,
+}: OpenUIStrategistProps) {
+  const [question, setQuestion] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [showSource, setShowSource] = useState(false);
+  const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [lastValidCode, setLastValidCode] = useState<string | null>(null);
+  const [renderErrors, setRenderErrors] = useState<string[]>([]);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const defaultGroundedCode = useMemo(() => {
+    if (!scan) return null;
+    return buildGroundedOpenUILang({
+      niche: selectedSkuTitle || scan.niche,
+      verdict: scan.heatScore.verdict,
+      heatScore: scan.heatScore.total,
+      confirmedCount: scan.arbitrageRows.filter(
+        (r) => r.matchStatus === "MATCH_CONFIRMED"
+      ).length,
+      needsReviewCount: scan.needsReviewRows.length,
+      marginPct: marginOutput?.base.contributionMarginPct ?? null,
+      downsideProfit: marginOutput?.downside.contributionProfitPerUnitUsd ?? null,
+      totalActualCostUsd: scan.totalActualCostUsd,
+      topPainPoints: scan.painThemes.slice(0, 2).map((p) => p.theme),
+      topSourceUrl: scan.evidence[0]?.url,
+    });
+  }, [scan, marginOutput, selectedSkuTitle]);
+
+  const activeCode = lastValidCode || defaultGroundedCode;
+
+  const toolProvider = useMemo(
+    () => ({
+      calculate_margin: async (args: Record<string, unknown>) => {
+        const res = await fetch("/api/margin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(args),
+        });
+        return res.json();
+      },
+      fetch_wallet: async () => {
+        const res = await fetch("/api/monid/wallet");
+        return res.json();
+      },
+    }),
+    []
+  );
+
+  const askStrategist = useCallback(
+    async (promptText: string) => {
+      const trimmed = promptText.trim();
+      if (!trimmed) return;
+      setIsLoading(true);
+      setApiError(null);
+      setAiResponse(null);
+
+      const groundedContext = scan
+        ? {
+            niche: scan.niche,
+            selectedSkuTitle: selectedSkuTitle || scan.arbitrageRows[0]?.canonicalTitle,
+            heatScore: scan.heatScore,
+            confirmedMatches: scan.arbitrageRows.slice(0, 5).map((r) => ({
+              title: r.canonicalTitle,
+              matchStatus: r.matchStatus,
+              retailUnitPriceUsd: r.retailUnitPriceUsd,
+              wholesaleUnitPriceUsd: r.wholesaleUnitPriceUsd,
+              grossSpreadPct: r.grossSpreadPct,
+              moq: r.moq,
+            })),
+            needsReviewCount: scan.needsReviewRows.length,
+            painThemes: scan.painThemes.slice(0, 5).map((p) => p.theme),
+            margin: marginOutput
+              ? {
+                  baseMarginPct: marginOutput.base.contributionMarginPct,
+                  baseProfit: marginOutput.base.contributionProfitPerUnitUsd,
+                  downsideProfit: marginOutput.downside.contributionProfitPerUnitUsd,
+                  breakEvenPrice: marginOutput.base.breakEvenPriceUsd,
+                  cashTiedUp: marginOutput.base.cashTiedUpUsd,
+                }
+              : null,
+            totalActualCostUsd: scan.totalActualCostUsd,
+          }
+        : null;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            threadId: "local-session",
+            mode: "json",
+            context: groundedContext,
+            messages: [
+              {
+                id: `u-${Date.now()}`,
+                role: "user",
+                parts: [{ type: "text", text: trimmed }],
+              },
+            ],
+          }),
+        });
+
+        const data = (await res.json()) as {
+          text?: string;
+          sanitized?: string;
+          error?: { message?: string };
+        };
+
+        if (!res.ok) {
+          throw new Error(
+            data.error?.message || `Chat gateway returned HTTP ${res.status}`
+          );
+        }
+
+        const replyText = (data.sanitized || data.text || "").trim();
+        if (
+          replyText.includes("StrategistBoard(") ||
+          replyText.includes("DecisionBanner(")
+        ) {
+          setLastValidCode(replyText);
+        } else {
+          setAiResponse(replyText || "No response text returned.");
+        }
+        setQuestion("");
+      } catch (err) {
+        setApiError(
+          err instanceof Error
+            ? err.message
+            : "Failed to reach OpenUI strategist gateway."
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [scan, marginOutput, selectedSkuTitle]
+  );
+
+  return (
+    <section className="tf-card" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <span className="tf-badge" style={{ background: "rgba(6,182,212,0.15)", color: "var(--tf-cyan, #06b6d4)", border: "1px solid rgba(6,182,212,0.35)" }}>
+              @openuidev/react-lang
+            </span>
+            <span className="tf-badge" style={{ background: "rgba(16,185,129,0.12)", color: "var(--tf-green, #10b981)" }}>
+              Anti-Hallucination Guard (#959)
+            </span>
+          </div>
+          <h2 style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "0.4rem" }}>
+            OpenUI Live Decision Renderer
+          </h2>
+          <p style={{ fontSize: "0.84rem", color: "var(--tf-muted, #94a3b8)" }}>
+            Live OpenUI Lang components rendered with custom library + toolProvider. Keeps last-valid screen on parse errors (#1978/#1955).
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="tf-btn-ghost"
+          onClick={() => setShowSource((v) => !v)}
+        >
+          {showSource ? "Hide OpenUI Lang" : "Inspect OpenUI Lang"}
+        </button>
+      </div>
+
+      {activeCode ? (
+        <div
+          style={{
+            padding: "1rem",
+            borderRadius: "12px",
+            background: "rgba(255,255,255,0.02)",
+            border: "1px solid var(--tf-border, rgba(255,255,255,0.08))",
+          }}
+        >
+          <Renderer
+            response={activeCode}
+            library={trendforgeLibrary}
+            toolProvider={toolProvider}
+            onError={(errs) => {
+              setRenderErrors(errs.map((e) => e.message));
+            }}
+          />
+        </div>
+      ) : (
+        <div style={{ padding: "1.25rem", textAlign: "center", color: "var(--tf-muted, #94a3b8)", fontSize: "0.9rem" }}>
+          Run a live niche scan first to populate the grounded OpenUI decision screen.
+        </div>
+      )}
+
+      {showSource && activeCode ? (
+        <pre
+          style={{
+            padding: "0.85rem",
+            borderRadius: "10px",
+            background: "#05070b",
+            border: "1px solid rgba(255,255,255,0.08)",
+            fontSize: "0.76rem",
+            color: "#93c5fd",
+            overflowX: "auto",
+            lineHeight: 1.5,
+          }}
+        >
+          {activeCode}
+        </pre>
+      ) : null}
+
+      {renderErrors.length > 0 ? (
+        <div style={{ fontSize: "0.8rem", color: "var(--tf-amber, #f59e0b)" }}>
+          OpenUI parser notice (last valid screen preserved): {renderErrors[0]}
+        </div>
+      ) : null}
+
+      <div style={{ borderTop: "1px solid var(--tf-border, rgba(255,255,255,0.08))", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+          {QUICK_PROMPTS.map((q) => (
+            <button
+              key={q}
+              type="button"
+              className="tf-chip"
+              disabled={isLoading}
+              onClick={() => askStrategist(q)}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            askStrategist(question);
+          }}
+          style={{ display: "flex", gap: "0.6rem" }}
+        >
+          <input
+            type="text"
+            className="tf-input"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Ask the OpenUI strategist about this niche (strictly grounded in live Monid data)..."
+            aria-label="Ask OpenUI strategist"
+            style={{ flex: 1 }}
+          />
+          <button
+            type="submit"
+            className="tf-btn-primary"
+            disabled={isLoading || !question.trim()}
+          >
+            {isLoading ? "Thinking…" : "Ask OpenUI"}
+          </button>
+        </form>
+
+        {apiError ? (
+          <div style={{ fontSize: "0.84rem", color: "var(--tf-red, #f43f5e)" }}>
+            {apiError}
+          </div>
+        ) : null}
+
+        {aiResponse ? (
+          <div
+            style={{
+              padding: "0.9rem 1rem",
+              borderRadius: "10px",
+              background: "rgba(255,255,255,0.03)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              fontSize: "0.88rem",
+              lineHeight: 1.6,
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            {aiResponse}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+export default OpenUIStrategist;

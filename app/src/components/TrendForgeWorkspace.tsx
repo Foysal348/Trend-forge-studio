@@ -1,0 +1,1145 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RunProgress } from "@/components/radar/RunProgress";
+import { HeatScore } from "@/components/radar/HeatScore";
+import { SourceCard } from "@/components/radar/SourceCard";
+import { ArbitrageTable } from "@/components/arbitrage/ArbitrageTable";
+import { MarginSliders } from "@/components/margin/MarginSliders";
+import { WatchlistPanel } from "@/components/watchlist/WatchlistPanel";
+import { CreativeCard } from "@/components/creative/CreativeCard";
+import { CostReceipt } from "@/components/telemetry/CostReceipt";
+import { EvidencePanel } from "@/components/telemetry/EvidencePanel";
+import { OpenUIStrategist } from "@/components/strategist/OpenUIStrategist";
+import {
+  CreativeSkeleton,
+  RadarSkeleton,
+  SimulatorSkeleton,
+  TableSkeleton,
+} from "@/components/ui/Skeletons";
+import {
+  ErrorBoundary,
+  HostErrorBanner,
+} from "@/components/ui/ErrorBoundary";
+import type {
+  ArbitrageRow,
+  CreativeModality,
+  CreativePack,
+  MarginInput,
+  MarginOutput,
+  MonidPreflightItem,
+  MonidReceipt,
+  NicheScanResult,
+  RunStepProgress,
+  SourcePlatform,
+  WalletBalance,
+  WatchlistItem,
+} from "@/types/trendforge";
+
+type WorkspaceTab =
+  | "radar"
+  | "arbitrage"
+  | "margin"
+  | "creative"
+  | "watchlist"
+  | "strategist";
+
+const SUGGESTED_NICHES = [
+  "portable blender",
+  "mini thermal printer",
+  "ice facial roller",
+  "posture corrector",
+];
+
+const DEFAULT_MARGIN_INPUT: MarginInput = {
+  skuId: "demo-sku",
+  skuTitle: "Portable Blender (USB-C, 6-Blade)",
+  sellingPriceUsd: 29.99,
+  supplierUnitCostUsd: 6.2,
+  moq: 50,
+  freightPerUnitUsd: 3.1,
+  dutyRatePct: 7.5,
+  prepPerUnitUsd: 1.25,
+  marketplaceFeePct: 15,
+  paymentFeePct: 2.9,
+  adCpaUsd: 7.5,
+  returnRatePct: 6,
+  origins: {
+    sellingPriceUsd: "observed",
+    supplierUnitCostUsd: "observed",
+    moq: "observed",
+    freightPerUnitUsd: "user_assumption",
+    dutyRatePct: "estimated",
+    prepPerUnitUsd: "user_assumption",
+    marketplaceFeePct: "estimated",
+    paymentFeePct: "estimated",
+    adCpaUsd: "user_assumption",
+    returnRatePct: "estimated",
+  },
+};
+
+function mergeScanWaves(
+  fastWave: NicheScanResult,
+  amazonWave: NicheScanResult
+): NicheScanResult {
+  const listings = [...fastWave.listings, ...amazonWave.listings];
+  const receipts = [...fastWave.receipts, ...amazonWave.receipts];
+  const evidence = [...fastWave.evidence, ...amazonWave.evidence];
+  const arbitrageRows = [...fastWave.arbitrageRows, ...amazonWave.arbitrageRows].sort(
+    (a, b) => (b.grossSpreadPct ?? -999) - (a.grossSpreadPct ?? -999)
+  );
+  const needsReviewRows = [
+    ...fastWave.needsReviewRows,
+    ...amazonWave.needsReviewRows,
+  ];
+  const totalEstimatedCostUsd = Number(
+    (fastWave.totalEstimatedCostUsd + amazonWave.totalEstimatedCostUsd).toFixed(6)
+  );
+  const totalActualCostUsd = Number(
+    (fastWave.totalActualCostUsd + amazonWave.totalActualCostUsd).toFixed(6)
+  );
+
+  // Re-blend heat score slightly higher if Amazon confirmed strong demand
+  const amazonCount = amazonWave.sources.amazon?.count ?? 0;
+  const blendedDemand = Math.min(
+    100,
+    Math.round(
+      (fastWave.heatScore.demandScore * 0.6) +
+        (amazonCount > 0 ? Math.min(100, 45 + amazonCount * 0.5) * 0.4 : fastWave.heatScore.demandScore * 0.4)
+    )
+  );
+  const blendedTotal = Math.min(
+    100,
+    Math.round(
+      blendedDemand * 0.35 +
+        fastWave.heatScore.marginScore * 0.3 +
+        fastWave.heatScore.competitionScore * 0.15 +
+        fastWave.heatScore.painOpportunityScore * 0.2
+    )
+  );
+  const verdict =
+    blendedTotal >= 75
+      ? "STRONG_BUY"
+      : blendedTotal >= 58
+        ? "WATCH"
+        : blendedTotal >= 40
+          ? "CAUTION"
+          : "AVOID";
+
+  return {
+    ...fastWave,
+    capturedAt: amazonWave.capturedAt || fastWave.capturedAt,
+    sources: {
+      ...fastWave.sources,
+      amazon: amazonWave.sources.amazon,
+    },
+    listings,
+    arbitrageRows,
+    needsReviewRows,
+    receipts,
+    evidence,
+    totalEstimatedCostUsd,
+    totalActualCostUsd,
+    budgetBlocked: fastWave.budgetBlocked || amazonWave.budgetBlocked,
+    heatScore: {
+      ...fastWave.heatScore,
+      demandScore: blendedDemand,
+      total: blendedTotal,
+      verdict,
+      rationale: Array.from(
+        new Set([
+          ...fastWave.heatScore.rationale,
+          ...(amazonCount > 0
+            ? [`Amazon live scan returned ${amazonCount} products with monthly demand signals.`]
+            : []),
+        ])
+      ),
+    },
+  };
+}
+
+export default function TrendForgeWorkspace() {
+  const [niche, setNiche] = useState("portable blender");
+  const [maxCostUsd, setMaxCostUsd] = useState(0.25);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("radar");
+
+  const [preflight, setPreflight] = useState<MonidPreflightItem[]>([]);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const [wallet, setWallet] = useState<WalletBalance | null>(null);
+
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanStartMs, setScanStartMs] = useState<number>(0);
+  const [scanElapsedMs, setScanElapsedMs] = useState<number>(0);
+  const [steps, setSteps] = useState<RunStepProgress[]>([]);
+
+  const [scan, setScan] = useState<NicheScanResult | null>(null);
+  const [selectedSku, setSelectedSku] = useState<ArbitrageRow | null>(null);
+  const [marginInput, setMarginInput] = useState<MarginInput>(DEFAULT_MARGIN_INPUT);
+  const [marginOutput, setMarginOutput] = useState<MarginOutput | null>(null);
+
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [refreshingWatchId, setRefreshingWatchId] = useState<string | null>(null);
+
+  const [creativePack, setCreativePack] = useState<CreativePack | null>(null);
+  const [loadingModality, setLoadingModality] = useState<CreativeModality | null>(null);
+
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [evidenceFilter, setEvidenceFilter] = useState<SourcePlatform | "all">("all");
+  const [hostError, setHostError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const scanAbortRef = useRef<AbortController | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3500);
+  }, []);
+
+  const loadWallet = useCallback(async () => {
+    try {
+      const res = await fetch("/api/monid/wallet");
+      if (res.ok) {
+        const data = (await res.json()) as WalletBalance;
+        setWallet(data);
+      }
+    } catch {
+      // Wallet ticker degrades gracefully
+    }
+  }, []);
+
+  const loadWatchlist = useCallback(async () => {
+    try {
+      const res = await fetch("/api/watchlist");
+      if (res.ok) {
+        const data = (await res.json()) as { items?: WatchlistItem[] };
+        if (Array.isArray(data.items)) {
+          setWatchlist(data.items);
+        }
+      }
+    } catch {
+      // Watchlist degrades gracefully
+    }
+  }, []);
+
+  const runPreflight = useCallback(async () => {
+    setPreflightLoading(true);
+    try {
+      const res = await fetch("/api/monid/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ includeMedia: true }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { items?: MonidPreflightItem[] };
+        if (Array.isArray(data.items)) {
+          setPreflight(data.items);
+        }
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setPreflightLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWallet();
+    void loadWatchlist();
+    void runPreflight();
+  }, [loadWallet, loadWatchlist, runPreflight]);
+
+  // All receipts across scan + creative pack
+  const allReceipts: MonidReceipt[] = useMemo(() => {
+    const base = scan?.receipts ?? [];
+    const creative = creativePack?.receipts ?? [];
+    return [...base, ...creative];
+  }, [scan, creativePack]);
+
+  const totalSpentUsd = useMemo(
+    () =>
+      Number(
+        allReceipts.reduce((sum, r) => sum + (r.actualCostUsd || 0), 0).toFixed(6)
+      ),
+    [allReceipts]
+  );
+
+  // Two-stage parallel Monid scan: Fast Wave (TikTok + 1688 + Reddit) + Amazon Wave
+  const launchLiveScan = useCallback(
+    async (targetNiche?: string, forceRefresh = false) => {
+      const query = (targetNiche ?? niche).trim();
+      if (!query) return;
+
+      scanAbortRef.current?.abort();
+      const controller = new AbortController();
+      scanAbortRef.current = controller;
+
+      setNiche(query);
+      setHostError(null);
+      setIsScanning(true);
+      setActiveTab("radar");
+      const started = Date.now();
+      setScanStartMs(started);
+      setScanElapsedMs(0);
+
+      setSteps([
+        {
+          id: "tiktok_shop",
+          source: "tiktok_shop",
+          label: "TikTok Shop (scrapecreators)",
+          status: "running",
+          detail: "Scanning viral demand & sold counts…",
+        },
+        {
+          id: "1688",
+          source: "1688",
+          label: "1688 Wholesale (mrscraper)",
+          status: "running",
+          detail: "Fetching factory prices & MOQ…",
+        },
+        {
+          id: "reddit",
+          source: "reddit",
+          label: "Reddit Buyer Pain (sft free)",
+          status: "running",
+          detail: "Mining real buyer complaints…",
+        },
+        {
+          id: "amazon",
+          source: "amazon",
+          label: "Amazon US (dataforseo)",
+          status: "running",
+          detail: "Running in parallel (~17–57s, fast sources render first)…",
+        },
+      ]);
+
+      try {
+        // Fire BOTH waves in parallel!
+        const fastPromise = fetch("/api/monid/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            niche: query,
+            region: "US",
+            maxCostUsd,
+            forceRefresh,
+            sources: ["tiktok_shop", "1688", "reddit"],
+          }),
+        }).then(async (res) => {
+          if (!res.ok) {
+            const err = (await res.json().catch(() => ({}))) as {
+              error?: { message?: string };
+            };
+            throw new Error(
+              err.error?.message || `Fast scan failed (HTTP ${res.status})`
+            );
+          }
+          return (await res.json()) as NicheScanResult;
+        });
+
+        const amazonPromise = fetch("/api/monid/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            niche: query,
+            region: "US",
+            maxCostUsd,
+            forceRefresh,
+            sources: ["amazon"],
+          }),
+        }).then(async (res) => {
+          if (!res.ok) {
+            const err = (await res.json().catch(() => ({}))) as {
+              error?: { message?: string };
+            };
+            throw new Error(
+              err.error?.message || `Amazon scan failed (HTTP ${res.status})`
+            );
+          }
+          return (await res.json()) as NicheScanResult;
+        });
+
+        // Wave 1 resolves in ~4-8s (or instant if cached)
+        const fastResult = await fastPromise;
+        setScan(fastResult);
+        setScanElapsedMs(Date.now() - started);
+
+        // Pre-select best matched SKU if available
+        const firstMatch =
+          fastResult.arbitrageRows[0] ?? fastResult.needsReviewRows[0] ?? null;
+        if (firstMatch) {
+          setSelectedSku(firstMatch);
+          setMarginInput((prev) => ({
+            ...prev,
+            skuId: firstMatch.id,
+            skuTitle: firstMatch.canonicalTitle,
+            sellingPriceUsd: firstMatch.retailUnitPriceUsd ?? prev.sellingPriceUsd,
+            supplierUnitCostUsd:
+              firstMatch.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
+            moq: firstMatch.moq ?? prev.moq,
+          }));
+        }
+
+        // Update fast step statuses while Amazon finishes
+        setSteps((prev) =>
+          prev.map((step) => {
+            if (step.source === "amazon") return step;
+            const s = fastResult.sources[step.source as SourcePlatform];
+            const r = fastResult.receipts.find((x) => x.source === step.source);
+            if (!s) return step;
+            return {
+              ...step,
+              status:
+                s.status === "BLOCKED"
+                  ? "blocked"
+                  : s.status === "FAILED" || s.status === "PROVIDER_ERROR"
+                    ? "error"
+                    : s.freshness === "cached"
+                      ? "cached"
+                      : "done",
+              detail: s.error
+                ? s.error
+                : `${s.count} items · ${s.freshness.toUpperCase()}`,
+              elapsedMs: s.elapsedMs,
+              costUsd: r?.actualCostUsd,
+            };
+          })
+        );
+
+        // Wave 2 (Amazon) resolves and merges seamlessly
+        try {
+          const amazonResult = await amazonPromise;
+          const merged = mergeScanWaves(fastResult, amazonResult);
+          setScan(merged);
+          setScanElapsedMs(Date.now() - started);
+
+          const bestMerged =
+            merged.arbitrageRows[0] ?? merged.needsReviewRows[0] ?? null;
+          if (bestMerged) {
+            setSelectedSku(bestMerged);
+            setMarginInput((prev) => ({
+              ...prev,
+              skuId: bestMerged.id,
+              skuTitle: bestMerged.canonicalTitle,
+              sellingPriceUsd:
+                bestMerged.retailUnitPriceUsd ?? prev.sellingPriceUsd,
+              supplierUnitCostUsd:
+                bestMerged.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
+              moq: bestMerged.moq ?? prev.moq,
+            }));
+          }
+
+          const amzSummary = amazonResult.sources.amazon;
+          const amzReceipt = amazonResult.receipts.find(
+            (x) => x.source === "amazon"
+          );
+          setSteps((prev) =>
+            prev.map((step) =>
+              step.source !== "amazon"
+                ? step
+                : {
+                    ...step,
+                    status:
+                      amzSummary.status === "BLOCKED"
+                        ? "blocked"
+                        : amzSummary.status === "FAILED" ||
+                            amzSummary.status === "PROVIDER_ERROR"
+                          ? "error"
+                          : amzSummary.freshness === "cached"
+                            ? "cached"
+                            : "done",
+                    detail: amzSummary.error
+                      ? amzSummary.error
+                      : `${amzSummary.count} Amazon items · ${amzSummary.freshness.toUpperCase()}`,
+                    elapsedMs: amzSummary.elapsedMs,
+                    costUsd: amzReceipt?.actualCostUsd,
+                  }
+            )
+          );
+        } catch (amzErr) {
+          if ((amzErr as Error).name !== "AbortError") {
+            setSteps((prev) =>
+              prev.map((step) =>
+                step.source !== "amazon"
+                  ? step
+                  : {
+                      ...step,
+                      status: "error",
+                      detail:
+                        amzErr instanceof Error
+                          ? amzErr.message
+                          : "Amazon source unavailable",
+                    }
+              )
+            );
+          }
+        }
+
+        void loadWallet();
+      } catch (err) {
+        if ((err as Error).name === "AbortError") return;
+        setHostError(
+          err instanceof Error
+            ? err.message
+            : "Live Monid scan failed. Previous valid screen preserved."
+        );
+      } finally {
+        setIsScanning(false);
+        setScanElapsedMs(Date.now() - started);
+      }
+    },
+    [niche, maxCostUsd, loadWallet]
+  );
+
+  const handleSelectSkuForMargin = useCallback((row: ArbitrageRow) => {
+    setSelectedSku(row);
+    setMarginInput((prev) => ({
+      ...prev,
+      skuId: row.id,
+      skuTitle: row.canonicalTitle,
+      sellingPriceUsd: row.retailUnitPriceUsd ?? prev.sellingPriceUsd,
+      supplierUnitCostUsd: row.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
+      moq: row.moq ?? prev.moq,
+      origins: {
+        ...prev.origins,
+        sellingPriceUsd:
+          row.retailUnitPriceUsd !== null ? "observed" : "user_assumption",
+        supplierUnitCostUsd:
+          row.wholesaleUnitPriceUsd !== null ? "observed" : "user_assumption",
+        moq: row.moq !== null ? "observed" : "user_assumption",
+      },
+    }));
+    setActiveTab("margin");
+  }, []);
+
+  const handleAddWatchlist = useCallback(
+    async (row: ArbitrageRow) => {
+      try {
+        const res = await fetch("/api/watchlist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            niche: scan?.niche || niche,
+            skuId: row.id,
+            title: row.canonicalTitle,
+            retailPlatform: row.retailPlatform,
+            matchStatus: row.matchStatus,
+            imageUrl: row.retailListing.imageUrl,
+            snapshot: {
+              retailPriceUsd: row.retailUnitPriceUsd,
+              wholesalePriceUsd: row.wholesaleUnitPriceUsd,
+              soldCountNumeric: row.retailListing.soldCountNumeric ?? null,
+              contributionMarginPct:
+                marginOutput?.base.contributionMarginPct ?? row.grossSpreadPct,
+              heatScore: scan?.heatScore.total ?? 50,
+              freshness: row.retailListing.freshness,
+              receiptIds: scan?.receipts.map((r) => r.runId) ?? [],
+            },
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await loadWatchlist();
+        showToast(`Saved "${row.canonicalTitle.slice(0, 36)}…" to Watchlist`);
+      } catch (err) {
+        setHostError(
+          err instanceof Error ? err.message : "Failed to save to watchlist."
+        );
+      }
+    },
+    [scan, niche, marginOutput, loadWatchlist, showToast]
+  );
+
+  const handleRefreshWatchlist = useCallback(
+    async (id: string) => {
+      setRefreshingWatchId(id);
+      try {
+        const res = await fetch(`/api/watchlist/${encodeURIComponent(id)}/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ liveRefresh: true, maxCostUsd }),
+        });
+        if (!res.ok) throw new Error(`Refresh failed (HTTP ${res.status})`);
+        await loadWatchlist();
+        void loadWallet();
+        showToast("Watchlist snapshot refreshed with live Monid delta.");
+      } catch (err) {
+        setHostError(
+          err instanceof Error ? err.message : "Watchlist refresh failed."
+        );
+      } finally {
+        setRefreshingWatchId(null);
+      }
+    },
+    [maxCostUsd, loadWatchlist, loadWallet, showToast]
+  );
+
+  const handleRemoveWatchlist = useCallback(
+    async (id: string) => {
+      try {
+        await fetch(`/api/watchlist?id=${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
+        await loadWatchlist();
+      } catch {
+        // ignore
+      }
+    },
+    [loadWatchlist]
+  );
+
+  const handleGenerateCreative = useCallback(
+    async (modalities: CreativeModality[], confirmedPaid: boolean) => {
+      const targetModality = modalities[modalities.length - 1] ?? "brief";
+      setLoadingModality(targetModality);
+      setHostError(null);
+      try {
+        const res = await fetch("/api/creative/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            skuId: selectedSku?.id || marginInput.skuId || "active-sku",
+            skuTitle:
+              selectedSku?.canonicalTitle ||
+              marginInput.skuTitle ||
+              scan?.niche ||
+              niche,
+            niche: scan?.niche || niche,
+            marginPct: marginOutput?.base.contributionMarginPct ?? null,
+            painThemes: scan?.painThemes ?? [],
+            evidenceIds: scan?.evidence.slice(0, 6).map((e) => e.id) ?? [],
+            modalities,
+            maxCostUsd: Math.max(maxCostUsd, 0.5),
+            confirmedPaid,
+          }),
+        });
+
+        const data = (await res.json()) as CreativePack & {
+          error?: { message?: string };
+        };
+        if (!res.ok) {
+          throw new Error(
+            data.error?.message || `Creative API failed (HTTP ${res.status})`
+          );
+        }
+
+        setCreativePack((prev) => {
+          if (!prev) return data;
+          return {
+            ...data,
+            image: data.image ?? prev.image,
+            voice: data.voice ?? prev.voice,
+            video: data.video ?? prev.video,
+            receipts: [...prev.receipts, ...(data.receipts ?? [])],
+          };
+        });
+        void loadWallet();
+        showToast("Creative asset pipeline updated.");
+      } catch (err) {
+        setHostError(
+          err instanceof Error
+            ? err.message
+            : "Creative Studio generation failed."
+        );
+      } finally {
+        setLoadingModality(null);
+      }
+    },
+    [selectedSku, marginInput, scan, niche, marginOutput, maxCostUsd, loadWallet, showToast]
+  );
+
+  const activeSkuTitle =
+    selectedSku?.canonicalTitle || marginInput.skuTitle || scan?.niche || niche;
+
+  return (
+    <ErrorBoundary>
+      <div className="tf-app">
+        {/* FULL-BLEED STICKY COMMAND HEADER */}
+        <header className="tf-header">
+          <div className="tf-header-wrap">
+          <div className="tf-header-inner">
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: "linear-gradient(135deg, #ff6b2c, #f43f5e)",
+                  display: "grid",
+                  placeItems: "center",
+                  fontWeight: 800,
+                  fontSize: "1.05rem",
+                  boxShadow: "0 0 24px rgba(255,107,44,0.35)",
+                }}
+                aria-hidden="true"
+              >
+                TF
+              </div>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <h1 style={{ fontSize: "1.1rem", fontWeight: 800, letterSpacing: "-0.02em" }}>
+                    TrendForge Studio
+                  </h1>
+                  <span className="tf-badge" style={{ background: "rgba(255,107,44,0.14)", color: "var(--tf-accent, #ff6b2c)", border: "1px solid rgba(255,107,44,0.35)", fontSize: "0.7rem" }}>
+                    OpenUI + Monid
+                  </span>
+                </div>
+                <p style={{ fontSize: "0.75rem", color: "var(--tf-muted, #94a3b8)" }}>
+                  Live Arbitrage · Identity Matching · 0-LLM Margin · Watchlist · AI Ad Studio
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="tf-btn-ghost"
+                onClick={() => setEvidenceOpen((v) => !v)}
+              >
+                Evidence ({scan?.evidence.length ?? 0})
+              </button>
+              <button
+                type="button"
+                className="tf-btn-ghost"
+                onClick={() => setReceiptOpen((v) => !v)}
+                style={{
+                  borderColor: scan?.budgetBlocked
+                    ? "var(--tf-red, #f43f5e)"
+                    : "rgba(6,182,212,0.35)",
+                }}
+              >
+                Monid Receipts ·{" "}
+                <span className="tf-num" style={{ color: "var(--tf-cyan, #06b6d4)", fontWeight: 700 }}>
+                  ${totalSpentUsd.toFixed(4)}
+                </span>
+                {wallet?.balanceUsd !== null && wallet?.balanceUsd !== undefined ? (
+                  <span className="tf-num" style={{ marginLeft: "0.4rem", color: wallet.lowBalance ? "var(--tf-amber, #f59e0b)" : "var(--tf-green, #10b981)" }}>
+                    · Wallet ${wallet.balanceUsd.toFixed(2)}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          </div>
+
+          {/* SEARCH + RUN CAP BAR */}
+          <div className="tf-search-bar">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void launchLiveScan(niche, false);
+              }}
+              style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center", width: "100%" }}
+            >
+              <input
+                type="text"
+                className="tf-input"
+                value={niche}
+                onChange={(e) => setNiche(e.target.value)}
+                placeholder="Enter a product niche (e.g. portable blender, mini thermal printer)..."
+                aria-label="Product niche"
+                style={{ flex: "1 1 260px" }}
+              />
+
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  padding: "0.45rem 0.75rem",
+                  borderRadius: 10,
+                  background: "rgba(255,255,255,0.03)",
+                  border: "1px solid var(--tf-border, rgba(255,255,255,0.08))",
+                  fontSize: "0.8rem",
+                }}
+              >
+                <span style={{ color: "var(--tf-muted, #94a3b8)" }}>Run Cap</span>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={1.0}
+                  step={0.05}
+                  value={maxCostUsd}
+                  onChange={(e) => setMaxCostUsd(Number(e.target.value))}
+                  aria-label="Monid max cost cap in USD"
+                  style={{ width: 90 }}
+                />
+                <span className="tf-num" style={{ fontWeight: 700, color: "var(--tf-cyan, #06b6d4)", minWidth: 42 }}>
+                  ${maxCostUsd.toFixed(2)}
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                className="tf-btn-primary"
+                disabled={isScanning || !niche.trim()}
+              >
+                {isScanning ? "Scanning Live…" : "Launch Live Scan"}
+              </button>
+
+              {scan ? (
+                <button
+                  type="button"
+                  className="tf-btn-ghost"
+                  disabled={isScanning}
+                  onClick={() => void launchLiveScan(niche, true)}
+                  title="Bypass cache and re-run live Monid calls"
+                >
+                  Force Live Refresh
+                </button>
+              ) : null}
+            </form>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", width: "100%" }}>
+              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" }}>
+                <span style={{ fontSize: "0.74rem", color: "var(--tf-muted, #94a3b8)" }}>Try:</span>
+                {SUGGESTED_NICHES.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className="tf-chip"
+                    disabled={isScanning}
+                    onClick={() => void launchLiveScan(item, false)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              {preflight.length > 0 ? (
+                <div style={{ fontSize: "0.74rem", color: "var(--tf-muted, #94a3b8)", display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ color: "var(--tf-green, #10b981)" }}>● Pre-flight Ready</span>
+                  <span>
+                    4 data sources est.{" "}
+                    <strong className="tf-num" style={{ color: "var(--tf-text, #f1f5f9)" }}>
+                      $
+                      {preflight
+                        .filter((p) =>
+                          ["tiktok_shop", "amazon", "1688", "reddit"].includes(
+                            p.source
+                          )
+                        )
+                        .reduce((s, p) => s + p.estimatedCostUsd, 0)
+                        .toFixed(4)}
+                    </strong>
+                  </span>
+                </div>
+              ) : preflightLoading ? (
+                <span style={{ fontSize: "0.74rem", color: "var(--tf-muted, #94a3b8)" }}>
+                  Inspecting live Monid catalog…
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {/* 6-TAB WORKSPACE NAV */}
+          <nav className="tf-tabs" aria-label="TrendForge screens">
+            {(
+              [
+                { id: "radar", label: "1. Opportunity Radar", badge: scan ? `${scan.heatScore.total}/100` : undefined },
+                {
+                  id: "arbitrage",
+                  label: "2. Match & Arbitrage",
+                  badge: scan
+                    ? `${scan.arbitrageRows.length} ok · ${scan.needsReviewRows.length} review`
+                    : undefined,
+                },
+                {
+                  id: "margin",
+                  label: "3. Margin Simulator",
+                  badge: "0 LLM",
+                },
+                {
+                  id: "creative",
+                  label: "4. Creative Studio",
+                  badge: creativePack ? "Ready" : undefined,
+                },
+                {
+                  id: "watchlist",
+                  label: "5. Watchlist & Diff",
+                  badge: watchlist.length > 0 ? String(watchlist.length) : undefined,
+                },
+                {
+                  id: "strategist",
+                  label: "6. OpenUI Renderer",
+                  badge: "Live Lang",
+                },
+              ] as Array<{ id: WorkspaceTab; label: string; badge?: string }>
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`tf-tab ${activeTab === tab.id ? "tf-tab-active" : ""}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span>{tab.label}</span>
+                {tab.badge ? <span className="tf-tab-badge">{tab.badge}</span> : null}
+              </button>
+            ))}
+          </nav>
+          </div>
+        </header>
+
+        {/* ALWAYS-VISIBLE COST RECEIPT STRIP / DRAWER */}
+        <main className="tf-shell">
+        <div className="tf-main">
+          <CostReceipt
+            receipts={allReceipts}
+            preflight={preflight}
+            wallet={wallet}
+            maxCostUsd={maxCostUsd}
+            budgetBlocked={scan?.budgetBlocked}
+            isOpen={receiptOpen}
+            onToggle={() => setReceiptOpen((v) => !v)}
+          />
+
+          {hostError ? (
+            <HostErrorBanner
+              error={hostError}
+              onRetry={() => void launchLiveScan(niche, false)}
+              onUseCached={() => void launchLiveScan(niche, false)}
+              onDismiss={() => setHostError(null)}
+            />
+          ) : null}
+
+          {toast ? (
+            <div
+              role="status"
+              style={{
+                padding: "0.65rem 1rem",
+                borderRadius: 10,
+                background: "rgba(16,185,129,0.14)",
+                border: "1px solid rgba(16,185,129,0.4)",
+                color: "#6ee7b7",
+                fontSize: "0.85rem",
+                fontWeight: 600,
+              }}
+            >
+              {toast}
+            </div>
+          ) : null}
+
+          {/* LIVE STEP PROGRESS */}
+          {(isScanning || steps.length > 0) && activeTab === "radar" ? (
+            <RunProgress
+              steps={steps}
+              totalElapsedMs={
+                isScanning && scanStartMs ? Date.now() - scanStartMs : scanElapsedMs
+              }
+              maxCostUsd={maxCostUsd}
+              spentUsd={totalSpentUsd}
+              isRunning={isScanning}
+            />
+          ) : null}
+
+          {/* SCREEN 1: OPPORTUNITY RADAR */}
+          {activeTab === "radar" ? (
+            !scan && isScanning ? (
+              <RadarSkeleton />
+            ) : !scan ? (
+              <section className="tf-card tf-hero-empty">
+                <div style={{ maxWidth: 860, margin: "0 auto", textAlign: "center", display: "flex", flexDirection: "column", gap: "1.1rem", alignItems: "center" }}>
+                  <span className="tf-badge" style={{ background: "rgba(255,107,44,0.14)", color: "#ff8c5a", border: "1px solid rgba(255,107,44,0.38)", padding: "5px 12px" }}>
+                    Burn The Chat · Application Track + Best Use of Monid
+                  </span>
+                  <h2 style={{ fontSize: "2.15rem", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.15, color: "#ffffff" }}>
+                    Stop guessing product margins from chat walls.
+                  </h2>
+                  <p style={{ fontSize: "0.98rem", color: "#94a3b8", lineHeight: 1.65, maxWidth: 680 }}>
+                    Type any product niche above. TrendForge runs live Monid calls across{" "}
+                    <strong style={{ color: "#f3f6fc" }}>TikTok Shop, Amazon, 1688 Wholesale &amp; Reddit</strong>, catches pack-size traps before you buy inventory, lets you stress-test true landed margin with{" "}
+                    <strong style={{ color: "#10b981" }}>0 LLM tokens</strong>, tracks daily changes on a Watchlist, and forges grounded AI ad creatives.
+                  </p>
+                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
+                    <button
+                      type="button"
+                      className="tf-btn-primary"
+                      onClick={() => void launchLiveScan("portable blender", false)}
+                      style={{ padding: "0.8rem 1.6rem", fontSize: "0.95rem" }}
+                    >
+                      Launch Live Scan: &ldquo;portable blender&rdquo; (~$0.006)
+                    </button>
+                    <button
+                      type="button"
+                      className="tf-btn-ghost"
+                      onClick={() => setActiveTab("margin")}
+                      style={{ padding: "0.8rem 1.3rem", fontSize: "0.92rem" }}
+                    >
+                      Try 0-LLM Margin Simulator →
+                    </button>
+                  </div>
+                  <div className="tf-hero-pillars">
+                    <div className="tf-card" style={{ padding: "1rem 1.1rem", background: "rgba(9,11,16,0.55)" }}>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#06b6d4", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                        1 · Live 4-Source Radar
+                      </div>
+                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "#f3f6fc", marginTop: 4 }}>
+                        TikTok × Amazon × 1688 × Reddit
+                      </div>
+                      <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
+                        Fast sources stream in ~4–8s while Amazon merges in parallel. Every call shows runId &amp; actual settled cost.
+                      </p>
+                    </div>
+                    <div className="tf-card" style={{ padding: "1rem 1.1rem", background: "rgba(9,11,16,0.55)" }}>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#10b981", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                        2 · Trap Detector + 0-LLM Math
+                      </div>
+                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "#f3f6fc", marginTop: 4 }}>
+                        Pack-Size Match &amp; Downside Stress
+                      </div>
+                      <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
+                        Flags mismatched packs into Needs Review and flips thin deals red when PPC or freight spikes — zero LLM tokens per slide.
+                      </p>
+                    </div>
+                    <div className="tf-card" style={{ padding: "1rem 1.1rem", background: "rgba(9,11,16,0.55)" }}>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#ff6b2c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                        3 · Watchlist + Ad Studio
+                      </div>
+                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "#f3f6fc", marginTop: 4 }}>
+                        Snapshot Diffs &amp; Grounded Creatives
+                      </div>
+                      <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
+                        Track price/margin deltas over time and turn real Reddit buyer complaints into MiniMax image, ElevenLabs voice &amp; HeyGen video.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                <HeatScore heatScore={scan.heatScore} niche={scan.niche} />
+                <div className="tf-source-grid">
+                  {(["tiktok_shop", "amazon", "1688", "reddit"] as SourcePlatform[]).map(
+                    (platform) => (
+                      <SourceCard
+                        key={platform}
+                        platform={platform}
+                        summary={scan.sources[platform]}
+                        listings={scan.listings.filter((l) => l.platform === platform)}
+                        redditDiscussions={
+                          platform === "reddit" ? scan.redditDiscussions : undefined
+                        }
+                        painThemes={
+                          platform === "reddit" ? scan.painThemes : undefined
+                        }
+                        onInspectSource={(p) => {
+                          setEvidenceFilter(p);
+                          setEvidenceOpen(true);
+                        }}
+                      />
+                    )
+                  )}
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem" }}>
+                  <button
+                    type="button"
+                    className="tf-btn-primary"
+                    onClick={() => setActiveTab("arbitrage")}
+                  >
+                    Open Match &amp; Arbitrage Matrix ({scan.arbitrageRows.length} comparable) →
+                  </button>
+                </div>
+              </div>
+            )
+          ) : null}
+
+          {/* SCREEN 2: MATCH & ARBITRAGE MATRIX */}
+          {activeTab === "arbitrage" ? (
+            !scan && isScanning ? (
+              <TableSkeleton />
+            ) : !scan ? (
+              <section className="tf-card" style={{ padding: "2rem", textAlign: "center", color: "var(--tf-muted, #94a3b8)" }}>
+                Launch a live niche scan to build the Product Identity &amp; Arbitrage Matrix.
+              </section>
+            ) : (
+              <ArbitrageTable
+                arbitrageRows={scan.arbitrageRows}
+                needsReviewRows={scan.needsReviewRows}
+                selectedSkuId={selectedSku?.id}
+                onSelectSku={handleSelectSkuForMargin}
+                onAddWatchlist={(row) => void handleAddWatchlist(row)}
+                onInspectEvidence={() => setEvidenceOpen(true)}
+              />
+            )
+          ) : null}
+
+          {/* SCREEN 3: ZERO-LLM MARGIN SIMULATOR */}
+          {activeTab === "margin" ? (
+            isScanning && !marginInput ? (
+              <SimulatorSkeleton />
+            ) : (
+              <MarginSliders
+                initialInput={marginInput}
+                onMarginChange={(inp, out) => {
+                  setMarginInput(inp);
+                  setMarginOutput(out);
+                }}
+                onForgeCreative={(inp, out) => {
+                  setMarginInput(inp);
+                  setMarginOutput(out);
+                  setActiveTab("creative");
+                }}
+              />
+            )
+          ) : null}
+
+          {/* SCREEN 4: CREATIVE STUDIO */}
+          {activeTab === "creative" ? (
+            loadingModality === "brief" && !creativePack ? (
+              <CreativeSkeleton />
+            ) : (
+              <CreativeCard
+                skuId={selectedSku?.id || marginInput.skuId || "active-sku"}
+                skuTitle={activeSkuTitle}
+                niche={scan?.niche || niche}
+                marginPct={marginOutput?.base.contributionMarginPct ?? null}
+                painThemes={scan?.painThemes ?? []}
+                pack={creativePack}
+                loadingModality={loadingModality}
+                walletBalanceUsd={wallet?.balanceUsd ?? null}
+                onGenerate={(modalities, confirmedPaid) =>
+                  void handleGenerateCreative(modalities, confirmedPaid)
+                }
+              />
+            )
+          ) : null}
+
+          {/* SCREEN 5: WATCHLIST & SNAPSHOT DIFF */}
+          {activeTab === "watchlist" ? (
+            <WatchlistPanel
+              items={watchlist}
+              refreshingId={refreshingWatchId}
+              onRefreshItem={(id) => void handleRefreshWatchlist(id)}
+              onRemoveItem={(id) => void handleRemoveWatchlist(id)}
+              onSelectItem={(item) => {
+                setNiche(item.niche);
+                setActiveTab("radar");
+              }}
+            />
+          ) : null}
+
+          {/* SCREEN 6: OPENUI LIVE RENDERER */}
+          {activeTab === "strategist" ? (
+            <OpenUIStrategist
+              scan={scan}
+              marginOutput={marginOutput}
+              selectedSkuTitle={activeSkuTitle}
+            />
+          ) : null}
+
+          {/* EVIDENCE PANEL DRAWER */}
+          {evidenceOpen ? (
+            <div style={{ marginTop: "0.5rem" }}>
+              <EvidencePanel
+                evidence={scan?.evidence ?? []}
+                filterSource={evidenceFilter}
+                onFilterChange={setEvidenceFilter}
+              />
+            </div>
+          ) : null}
+        </div>
+        </main>
+      </div>
+    </ErrorBoundary>
+  );
+}

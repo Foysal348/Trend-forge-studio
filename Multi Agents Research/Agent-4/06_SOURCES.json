@@ -1,0 +1,82 @@
+[
+  {
+    "id": "S1",
+    "title": "OpenUI GitHub Issues",
+    "url": "https://github.com/thesysdev/openui/issues",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "#959, #767, #1827, #1866, #1898"
+  },
+  {
+    "id": "S2",
+    "title": "Thesys Blog - OpenUI Launch",
+    "url": "https://www.thesys.dev/blogs/openui",
+    "date": "2026-03-11",
+    "level": "L1 Direct",
+    "notes": "Wall of text problem statement"
+  },
+  {
+    "id": "S3",
+    "title": "Monid CLI Discover Docs",
+    "url": "https://monid.ai/docs/cli/discover",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "Verified apify /apidojo/tweet-scraper and twitter-user-scraper ($0.003/call)"
+  },
+  {
+    "id": "S4",
+    "title": "Monid API & How It Works Docs",
+    "url": "https://monid.ai/docs/guide/how-it-works",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "discover -> inspect -> run flow"
+  },
+  {
+    "id": "S5",
+    "title": "Monid GitHub Issues",
+    "url": "https://github.com/monid-ai/monid/issues",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "#290, #260, #153, #109, #83, #26"
+  },
+  {
+    "id": "S6",
+    "title": "Toolfolio - Monid vs treg",
+    "url": "https://toolfolio.com/articles/monid-vs-treg-pay-per-call-tool-catalogs-for-ai-agents-compared-pricing-catalog-size-mcp-setup",
+    "date": "2026-11-19",
+    "level": "L1 Direct / L2",
+    "notes": "Pay-per-call & read-and-fetch + agent messaging analysis"
+  },
+  {
+    "id": "S7",
+    "title": "Burn The Chat Official Site & Rules",
+    "url": "https://www.burnthechat.com/",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "Deadlines (Dec 20 11:59 PM PT), prizes, setup commands"
+  },
+  {
+    "id": "S8",
+    "title": "Burn The Chat Cookbook",
+    "url": "https://github.com/thesysdev/burn-the-chat-cookbook",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "Monid + ScrapeCreators Reddit newspaper recipe"
+  },
+  {
+    "id": "S9",
+    "title": "Bounty Desk - OpenUI Buildathon Demo",
+    "url": "https://www.youtube.com/watch?v=CeKNBjfTaYg",
+    "date": "2026-12-18",
+    "level": "L1 Direct",
+    "notes": "Live Monid run on litescrape /github/issues ($0.00015), hard USD cap"
+  },
+  {
+    "id": "S10",
+    "title": "Grona AI - Generative UI Landscape",
+    "url": "https://www.grona.ai/blog/generative-ui",
+    "date": "2026-07-08",
+    "level": "L2 Same-category",
+    "notes": "Generative UI ecosystem context"
+  }
+]

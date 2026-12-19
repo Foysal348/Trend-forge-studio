@@ -1,0 +1,39 @@
+﻿source,url,type,supports,evidence_level
+Burn The Chat rules,https://www.burnthechat.com/rules/,Official,"Track criteria, submission, deadlines, prizes",L1
+Burn The Chat leaderboard,https://www.burnthechat.com/leaderboard/,Official,Leaderboard shell loaded; entries/votes unavailable,L1
+OpenUI issues,https://github.com/thesysdev/openui/issues,Primary GitHub,Current issue list,L1
+OpenUI pull requests,https://github.com/thesysdev/openui/pulls,Primary GitHub,Current PR list,L1
+OpenUI releases,https://github.com/thesysdev/openui/releases,Primary GitHub,Latest package releases,L1
+OpenUI #1978,https://github.com/thesysdev/openui/issues/1978,Primary GitHub,Parser note can swallow later statements,L1
+OpenUI #1972,https://github.com/thesysdev/openui/issues/1972,Primary GitHub,DatePicker keyboard accessibility,L1
+OpenUI #1989,https://github.com/thesysdev/openui/issues/1989,Primary GitHub,Stable IDs in @Each for Swift renderer,L1
+OpenUI #1962,https://github.com/thesysdev/openui/issues/1962,Primary GitHub,Unresolved citations delete text,L1
+OpenUI #1963,https://github.com/thesysdev/openui/issues/1963,Primary GitHub,Citation resolution in markdown/tables,L1
+OpenUI #1968,https://github.com/thesysdev/openui/issues/1968,Primary GitHub,GFM table rendering issue,L1
+OpenUI #1611,https://github.com/thesysdev/openui/issues/1611,Primary GitHub,LineChart missing values issue marked Done,L1
+OpenUI #1602,https://github.com/thesysdev/openui/issues/1602,Primary GitHub,Dashboard chart palette theming,L1
+Monid issues,https://github.com/monid-ai/monid/issues,Primary GitHub,Current issue list,L1
+Monid PRs,https://github.com/monid-ai/monid/pulls,Primary GitHub,Current PR list incl #423/#424/#406,L1
+Monid #290,https://github.com/monid-ai/monid/issues/290,Primary GitHub,Apify endpoint pricing drift,L1
+Monid #264,https://github.com/monid-ai/monid/issues/264,Primary GitHub,Completed stop settlement reconciliation,L1
+Monid #170,https://github.com/monid-ai/monid/issues/170,Primary GitHub,Binary/multipart/large artifact limitation,L1
+Monid #26,https://github.com/monid-ai/monid/issues/26,Primary GitHub,Async timeout loses run state,L1
+Monid #109,https://github.com/monid-ai/monid/issues/109,Primary GitHub,price.amount response shape mismatch,L1
+Monid run docs,https://docs.monid.ai/api/run.html,Official docs,Async run lifecycle and polling,L1
+Monid runs docs,https://docs.monid.ai/api/runs.html,Official docs,Run status vs provider HTTP status,L1
+Monid pricing docs,https://docs.monid.ai/guide/pricing.html,Official docs,Per-call and per-result billing,L1
+TikTok directory,https://monid.ai/tools/tiktok-shop,Official directory,TikTok endpoint list and public prices,L1
+TikTok live guide,https://monid.ai/tutorial/how-to-monid-tiktok-shop,Official tutorial,"Observed TikTok instability, schema and region caveats",L1
+Amazon product API,https://monid.ai/blog/guides/how-to-use-the-amazon-product-api-in-your-agent,Official tutorial,Amazon null price example and per-call price,L1
+Amazon research,https://monid.ai/tutorial/how-to-monid-amazon-research,Official tutorial,Amazon search/review billing examples,L1
+1688 directory,https://monid.ai/tools/1688,Official directory,1688 category endpoint and token billing,L1
+Reddit directory,https://monid.ai/tools/reddit,Official directory,Reddit endpoint prices,L1
+Free social endpoints,https://monid.ai/lp/free-social-api,Official directory,Free Reddit/TikTok calls and quotas,L1
+MiniMax directory,https://monid.ai/tools/minimax,Official directory,MiniMax image/video/voice pricing,L1
+ElevenLabs tutorial,https://monid.ai/tutorial/how-to-monid-ai-voice-and-audio,Official tutorial,TTS cost and short-lived download links,L1
+HeyGen directory,https://monid.ai/tools/heygen,Official directory,HeyGen video/voice pricing,L1
+Monid status,https://status.monid.ai/,Official status,Overall API status only; not endpoint-level health,L1
+Monid repo,https://github.com/monid-ai/monid,Primary GitHub,Discover includes live health and p50/p95 per README,L1
+Seller freight pain,https://www.reddit.com/r/FulfillmentByAmazon/comments/1ybz6xj/best_way_to_allocate_freight_an_8_product_really/,Reddit self-report,Freight allocation changes landed cost,L1
+Seller landed cost pain,https://www.reddit.com/r/FulfillmentByAmazon/comments/1yd2hlc/what_started_breaking_when_we_scaled_on_amazon/,Reddit self-report,Unit-level landed cost and inventory cash,L1
+Seller profit pain,https://www.reddit.com/r/AmazonFBA/comments/1yjyj9o/expectations/,Reddit self-report,Profit after ads/fees and buy-box erosion,L1

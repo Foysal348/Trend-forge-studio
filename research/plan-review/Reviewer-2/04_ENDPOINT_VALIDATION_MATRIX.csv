@@ -1,0 +1,8 @@
+﻿Capability,Candidate endpoint,Registry status,Price,p50,p95,Health,Required validation,Conclusion
+TikTok Shop,Exact project endpoint unknown,Not accessible this pass,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,discover+inspect+run; region; schema; cost receipt,Do not claim validated
+Amazon,Exact project endpoint unknown,Not accessible this pass,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,discover+inspect+run; marketplace locale; variant coverage,Do not claim validated
+1688,Exact project endpoint unknown,Not accessible this pass,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,discover+inspect+run; supplier/product; region/language,Do not claim validated
+Reddit,Exact project endpoint unknown,Not accessible this pass,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,discover+inspect+run; query/recency/result limits,Do not claim validated
+MiniMax media,Exact endpoint unknown,No actual artifact receipt,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,"MIME, artifact URL, storage, expiry, playback, billing",Not verified
+ElevenLabs audio,Exact endpoint unknown,No actual artifact receipt,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,"Binary/audio response, duration, storage, playback, billing",Not verified
+HeyGen video,Exact endpoint unknown,No actual artifact receipt,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,"Async status, artifact, expiry, download/playback, billing",Not verified

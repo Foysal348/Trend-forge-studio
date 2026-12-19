@@ -1,0 +1,13 @@
+﻿ID,Product,Problem,Who,Evidence_Level,Status,Severity
+P1,OpenUI,"LLM non-deterministic output & Autofix streaming bugs (#1925, #1440)",Developer & End-user,L1 Direct,Partially solved,High
+P2,OpenUI,"Multimodal tool results (image/audio/resource) silently dropped (#1866, #1768)",Developer & End-user,L1 Direct,Open,Very High
+P3,OpenUI,Default prompt causes LLM data fabrication / dataInvention (#959),End-user & Developer,L1 Direct,Open,Very High
+P4,OpenUI,"Interactive form state, defaultValue, Query & peer-dep bugs (#1869, #1898, #1821, #1642)",Developer & End-user,L1 Direct,Partially solved,High
+P5,OpenUI,"Prompt bloat & lack of dynamic component subsetting (#633, #1867)",Developer,L1 Direct + L2,Open,High
+P6,OpenUI / GenUI,"Per-click LLM round-trips causing high latency, token cost & wall-of-text fatigue",End-user & Developer,L1 Direct + L2,Partially solved,Very High
+P7,Monid,Autonomous agent cost spikes (up to 21.5x in benchmark) & uneven category markups,Developer & End-user,L1 Direct,Partially solved,Very High
+P8,Monid,No SaaS write-back actions & human-in-the-loop wallet top-up / BLOCKED cap friction,Developer & End-user,L1 Direct,Open (By Design),Medium-High
+P9,Monid,"Inconsistent data quality, schema & uptime across 4,500+ endpoints",Developer & End-user,L1 Direct + L2,Partially solved,High
+P10,Monid + OpenUI,Multi-SaaS subscription sprawl & lack of visual no-code consumer UI for Monid,End-user,L1 + L2 + L3 (High),Open,Very High
+P11,Monid + OpenUI,"Approval fatigue, browser-side toolProvider exposure & lack of tool governance",Developer & Enterprise,L2 + L3 (High),Open,High
+P12,Monid + OpenUI,"Cross-signal triangulation gap across siloed e-commerce, B2B & market data",End-user,L3 (High),Open,Very High

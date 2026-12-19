@@ -1,0 +1,25 @@
+﻿ID,Source URL,Evidence level,Date,Short direct quote,Supports
+S1,https://www.burnthechat.com/rules/,L1,Accessed 2026-12-18,"usefulness, interface fit, UX polish",Application judging; prize and schedule
+S2,https://www.burnthechat.com/leaderboard/,L1,Accessed 2026-12-18,Reconnecting…; Couldn’t load the leaderboard.,Leaderboard visibility limitation
+S3,https://www.openui.com/docs/openui-lang/renderer,L1,Accessed 2026-12-18,onStateUpdate; initialState; onError,Renderer props and state/error capabilities
+S4,https://www.openui.com/docs/openui-lang/interactivity,L1,Accessed 2026-12-18,The Renderer manages form state automatically.,Action/form behavior
+S5,https://www.openui.com/docs/openui-lang/reliability,L1,Accessed 2026-12-18,every tested format ... produced incomplete generations,Reliability benchmark and remediation
+S6,https://github.com/thesysdev/openui/issues/1989,L1,Opened 2026-12-16,Support stable item IDs in @Each for dynamic lists,Stable list identity issue
+S7,https://github.com/thesysdev/openui/issues/1972,L1,Opened 2026-12-15,can't be reached or opened with the keyboard,DatePicker accessibility issue
+S8,https://github.com/thesysdev/openui/issues/1978,L1,Opened 2026-12-15,"wipes out the whole reply, with no error",Malformed model output issue
+S9,https://github.com/thesysdev/openui/issues/1981,L1,Opened 2026-12-15,LangGraph's event streaming (protocol v2) is being retired,Integration compatibility issue
+S10,https://github.com/thesysdev/openui/issues/1963,L1,Opened 2026-12-15,Inline citations,Citation rendering issue
+S11,https://github.com/thesysdev/openui/issues/2018,L1,Opened 2026-12-18,reads 27 internal members,Renderer API surface issue
+S12,https://github.com/thesysdev/openui/issues/2016,L1,Opened 2026-12-18,native Gradio components,Renderer integration listing
+S13,https://github.com/thesysdev/openui/issues/514,L1,Created 2026-05-13; updated 2026-12-17,response is empty rather than showing user friendly message,Credit exhaustion UX issue
+S14,https://docs.monid.ai/,L1,Accessed 2026-12-18,"discovers the right tool, checks pricing, and executes it",Monid core value proposition
+S15,https://docs.monid.ai/api/overview.html,L1,Accessed 2026-12-18,POST /v1/discover; POST /v1/inspect; POST /v1/run,Verified API surface and error codes
+S16,https://docs.monid.ai/api/discover.html,L1,Accessed 2026-12-18,Search for data endpoints using natural language,Discover contract
+S17,https://docs.monid.ai/api/inspect.html,L1,Accessed 2026-12-18,"including its input schema, pricing, and documentation",Inspect contract
+S18,https://docs.monid.ai/api/run.html,L1,Accessed 2026-12-18,server will return 202 with a run ID,Async run behavior
+S19,https://docs.monid.ai/api/runs.html,L1,Accessed 2026-12-18,"READY, RUNNING, COMPLETED, FAILED",Run lifecycle and costs
+S20,https://docs.monid.ai/guide/pricing.html,L1,Accessed 2026-12-18,only pays for what you use,Pricing models
+S21,https://monid.ai/tools,L1,Accessed 2026-12-18,Catalog changes over time; re-discover before use,Dynamic catalog; exact routes must be rechecked
+S22,https://www.copilotkit.ai/,L2,Accessed 2026-12-18,Generative UI / human-in-the-loop primitives,Category comparison
+S23,https://www.vercel.com/docs/ai-sdk,L2,Accessed 2026-12-18,AI SDK documentation,Streaming/tool-call comparison
+S24,https://smart-interface-design-patterns.com/articles/ai-design-systems-2026/,L2,2026 / accessed 2026-12-18,coerce models into staying on-system,Design system consistency risk

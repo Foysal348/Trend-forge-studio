@@ -1,0 +1,26 @@
+{
+  "title": "Burn The Chat — Deep Research & AI Handoff Pack",
+  "snapshot_date": "2026-12-18",
+  "language": "Bengali with English technical terms",
+  "files": [
+    "README_BN.md",
+    "01_EXECUTIVE_RESEARCH_BN.md",
+    "02_MONID_LIVE_CATALOG_SNAPSHOT.md",
+    "03_THREE_APPLICATION_CONCEPTS_BN.md",
+    "04_IMPLEMENTATION_HANDOFF.md",
+    "05_SOURCE_LEDGER.md",
+    "06_INDEPENDENT_AI_REVIEW_PROMPT.md"
+  ],
+  "key_corrections": [
+    "Opportunity OS narrowed to jobs-first; no verified Monid tender endpoint in snapshot.",
+    "Monid API routes verified from official docs: POST /v1/discover, /v1/inspect, /v1/run; GET /v1/runs/:runId.",
+    "Live public registry examples captured for GitHub, jobs, weather, maps and Reddit; schemas not inspected/executed due no API key.",
+    "Buildathon submission deadline verified as 20 Dec 2026 11:59 PM PT."
+  ],
+  "limitations": [
+    "No authenticated Monid inspect/run calls were executed.",
+    "Registry prices and endpoint availability are dated snapshots and may change.",
+    "Leaderboard project descriptions/upvotes were not fully available due intermittent reconnecting state.",
+    "Some problem statements are L2/L3 hypotheses, not direct user complaint evidence."
+  ]
+}
