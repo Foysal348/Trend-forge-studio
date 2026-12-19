@@ -177,7 +177,7 @@ function mergeScanWaves(
 }
 
 export default function TrendForgeWorkspace() {
-  const [niche, setNiche] = useState("portable blender");
+  const [niche, setNiche] = useState("");
   const [maxCostUsd, setMaxCostUsd] = useState(0.25);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("radar");
 
