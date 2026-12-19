@@ -57,7 +57,7 @@ export function AmbientBackgroundCanvas() {
 
     const initNodes = () => {
       nodes.length = 0;
-      const count = Math.min(44, Math.max(20, Math.floor((width * height) / 36000)));
+      const count = Math.min(82, Math.max(42, Math.floor((width * height) / 17000)));
       for (let i = 0; i < count; i++) {
         const pick = PALETTE[i % PALETTE.length];
         nodes.push({
@@ -159,7 +159,7 @@ export function AmbientBackgroundCanvas() {
         }
       }
 
-      if (animate && frameCount % 28 === 0 && pulses.length < 10 && edges.length > 0) {
+      if (animate && frameCount % 20 === 0 && pulses.length < 18 && edges.length > 0) {
         const [fromIdx, toIdx] = edges[Math.floor(Math.random() * edges.length)];
         pulses.push({
           fromIdx,
