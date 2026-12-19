@@ -191,6 +191,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
 
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [commandDrawerOpen, setCommandDrawerOpen] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<SourcePlatform | "all">("all");
   const [hostError, setHostError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -834,6 +835,31 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
               <button
                 type="button"
                 className="tf-btn-ghost"
+                onClick={() => setCommandDrawerOpen(true)}
+                style={{
+                  borderColor: "rgba(255,107,44,0.42)",
+                  background: "rgba(255,107,44,0.1)",
+                  color: "#ffd6c4",
+                }}
+              >
+                <Sparkles size={14} color="#ff6b2c" />
+                Ask OpenUI
+                <kbd
+                  style={{
+                    padding: "1px 5px",
+                    borderRadius: "5px",
+                    background: "rgba(9,11,16,0.5)",
+                    border: "1px solid rgba(255,255,255,0.16)",
+                    fontSize: "0.66rem",
+                    fontFamily: "var(--tf-font-mono)",
+                  }}
+                >
+                  Ctrl K
+                </kbd>
+              </button>
+              <button
+                type="button"
+                className="tf-btn-ghost"
                 onClick={() => setEvidenceOpen((v) => !v)}
               >
                 <FileSearch size={14} />
@@ -1465,6 +1491,8 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
 
         <OpenUICommandDrawer
           key={`drawer:${scan?.scanId ?? "empty"}:${selectedSku?.id ?? "none"}`}
+          open={commandDrawerOpen}
+          onOpenChange={setCommandDrawerOpen}
           scan={scan}
           marginOutput={marginOutput}
           selectedSkuTitle={activeSkuTitle}
