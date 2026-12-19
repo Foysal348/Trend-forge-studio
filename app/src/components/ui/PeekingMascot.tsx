@@ -152,74 +152,144 @@ export function PeekingMascot() {
           {mood === "startled" ? "Eek! 💨" : quip}
         </div>
 
-        {/* Cute custom SVG Ember Mascot ("Forgey") */}
+        {/* Cute custom SVG Ember Mascot ("Forgey") with head, neck, torso & waving hand */}
         <svg
-          width="68"
-          height="74"
-          viewBox="0 0 68 74"
+          width="96"
+          height="112"
+          viewBox="0 0 96 112"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
+          style={{
+            transform: isLeft ? "scaleX(1)" : "scaleX(-1)",
+            display: "block",
+          }}
         >
           <defs>
-            <linearGradient id="forgeyBody" x1="34" y1="4" x2="34" y2="70" gradientUnits="userSpaceOnUse">
+            <linearGradient id="forgeyFlameHair" x1="42" y1="4" x2="42" y2="54" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#fde047" />
-              <stop offset="45%" stopColor="#ff6b2c" />
+              <stop offset="55%" stopColor="#ff6b2c" />
               <stop offset="100%" stopColor="#e11d48" />
             </linearGradient>
-            <linearGradient id="forgeyCore" x1="34" y1="24" x2="34" y2="66" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#fef08a" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#fb923c" stopOpacity="0.25" />
+            <linearGradient id="forgeyHoodie" x1="42" y1="62" x2="42" y2="108" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id="forgeySkin" x1="42" y1="22" x2="42" y2="62" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fff7ed" />
+              <stop offset="100%" stopColor="#fed7aa" />
             </linearGradient>
           </defs>
 
-          {/* Flame body */}
+          {/* Torso / mini dark hoodie */}
           <path
-            d="M34 4C39 14 49 18 52 29C55 26 57 22 57 22C61 31 61 45 56 54C51 64 43 70 34 70C25 70 17 64 12 54C7 45 8 30 14 21C14 21 16 26 19 28C21 17 29 12 34 4Z"
-            fill="url(#forgeyBody)"
+            d="M18 74C18 65 28 62 42 62C56 62 66 66 66 76L68 106C68 109 65 110 62 110H22C19 110 16 109 16 106L18 74Z"
+            fill="url(#forgeyHoodie)"
+            stroke="#ff6b2c"
+            strokeOpacity="0.55"
+            strokeWidth="1.6"
+          />
+          {/* Hoodie collar + glowing ember chest icon */}
+          <path
+            d="M31 63C34 69 50 69 53 63"
+            stroke="#fb923c"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M42 75C44.5 79 47 81 47 84.5C47 87.5 44.8 89.5 42 89.5C39.2 89.5 37 87.5 37 84.5C37 81 39.5 79 42 75Z"
+            fill="#ff6b2c"
+          />
+
+          {/* Visible neck */}
+          <rect
+            x="35"
+            y="53"
+            width="14"
+            height="12"
+            rx="6"
+            fill="#fdba74"
+          />
+
+          {/* Flame hair crown behind & above head */}
+          <path
+            d="M42 4C46 12 54 14 58 23C61 20 63 17 63 17C67 26 67 39 62 47C57 55 50 58 42 58C34 58 27 55 22 47C17 39 18 26 23 18C23 18 25 22 28 24C30 14 37 10 42 4Z"
+            fill="url(#forgeyFlameHair)"
             stroke="#fff7ed"
             strokeOpacity="0.35"
-            strokeWidth="1.5"
+            strokeWidth="1.4"
           />
 
-          {/* Inner warm glow */}
-          <path
-            d="M34 22C38 29 46 34 46 46C46 56 41 64 34 64C27 64 22 56 22 46C22 34 30 29 34 22Z"
-            fill="url(#forgeyCore)"
+          {/* Cute round face */}
+          <circle
+            cx="42"
+            cy="39"
+            r="17"
+            fill="url(#forgeySkin)"
+            stroke="#fb923c"
+            strokeOpacity="0.45"
+            strokeWidth="1.2"
           />
 
-          {/* Expressive eyes */}
+          {/* Expressive eyes & mouth */}
           {mood === "startled" ? (
             <>
-              <circle cx="25" cy="43" r="5.5" fill="#ffffff" />
-              <circle cx="43" cy="43" r="5.5" fill="#ffffff" />
-              <circle cx="25" cy="43" r="2.2" fill="#0f172a" />
-              <circle cx="43" cy="43" r="2.2" fill="#0f172a" />
-              {/* Surprised O mouth */}
-              <ellipse cx="34" cy="54" rx="4" ry="5" fill="#0f172a" />
+              <circle cx="35.5" cy="37" r="4.6" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+              <circle cx="48.5" cy="37" r="4.6" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+              <circle cx="35.5" cy="37" r="1.9" fill="#0f172a" />
+              <circle cx="48.5" cy="37" r="1.9" fill="#0f172a" />
+              <ellipse cx="42" cy="46.5" rx="3.4" ry="4.2" fill="#0f172a" />
             </>
           ) : (
             <>
-              <circle cx="25" cy="43" r="4.6" fill="#0f172a" />
-              <circle cx="43" cy="43" r="4.6" fill="#0f172a" />
-              {/* Sparkle eye highlights */}
-              <circle cx="26.6" cy="41.4" r="1.6" fill="#ffffff" />
-              <circle cx="44.6" cy="41.4" r="1.6" fill="#ffffff" />
-              {/* Rosy cheeks */}
-              <ellipse cx="18.5" cy="49" rx="3.4" ry="2" fill="#fda4af" opacity="0.7" />
-              <ellipse cx="49.5" cy="49" rx="3.4" ry="2" fill="#fda4af" opacity="0.7" />
-              {/* Happy little smile */}
+              <circle cx="35.5" cy="37" r="3.6" fill="#0f172a" />
+              <circle cx="48.5" cy="37" r="3.6" fill="#0f172a" />
+              <circle cx="36.8" cy="35.7" r="1.3" fill="#ffffff" />
+              <circle cx="49.8" cy="35.7" r="1.3" fill="#ffffff" />
+              <ellipse cx="30" cy="42.5" rx="2.8" ry="1.6" fill="#fb7185" opacity="0.65" />
+              <ellipse cx="54" cy="42.5" rx="2.8" ry="1.6" fill="#fb7185" opacity="0.65" />
               <path
-                d="M29.5 52C31.2 54.6 36.8 54.6 38.5 52"
+                d="M37.5 45.2C39.2 47.6 44.8 47.6 46.5 45.2"
                 stroke="#0f172a"
-                strokeWidth="2.2"
+                strokeWidth="2"
                 strokeLinecap="round"
               />
             </>
           )}
 
-          {/* Tiny hands gripping the edge */}
-          <circle cx="12" cy="46" r="4" fill="#ff8c5a" stroke="#fff7ed" strokeOpacity="0.4" strokeWidth="1" />
-          <circle cx="56" cy="46" r="4" fill="#ff8c5a" stroke="#fff7ed" strokeOpacity="0.4" strokeWidth="1" />
+          {/* Left hand gripping the screen edge */}
+          <circle
+            cx="16"
+            cy="78"
+            r="5.5"
+            fill="#fed7aa"
+            stroke="#fb923c"
+            strokeWidth="1.2"
+          />
+
+          {/* Right arm + waving/beckoning hand */}
+          <g className={mood === "peek" ? "tf-forgey-wave" : undefined}>
+            <path
+              d="M62 74C71 71 77 63 80 54"
+              stroke="#1e293b"
+              strokeWidth="8.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M62 74C71 71 77 63 80 54"
+              stroke="#ff6b2c"
+              strokeOpacity="0.45"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            {/* Open waving palm + fingers */}
+            <circle cx="81" cy="51" r="6" fill="#fed7aa" stroke="#fb923c" strokeWidth="1.2" />
+            <path
+              d="M78 46L76 41M81 45L81 39.5M84 46L86 41.5M86 50L90 48"
+              stroke="#fed7aa"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </g>
         </svg>
       </div>
     </div>

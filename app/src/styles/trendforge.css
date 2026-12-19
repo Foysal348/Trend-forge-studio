@@ -1426,3 +1426,25 @@ body,
 /* Keep living background visible without obscuring decision data. */
 .tf-ambient-canvas { opacity: 0.48; }
 @media (max-width: 760px) { .tf-ambient-canvas { opacity: 0.24; } }
+
+
+@keyframes forgeyWave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+  75% {
+    transform: rotate(-14deg);
+  }
+}
+
+.tf-forgey-wave {
+  transform-box: fill-box;
+  transform-origin: 20% 80%;
+  animation: forgeyWave 0.9s ease-in-out infinite;
+}
