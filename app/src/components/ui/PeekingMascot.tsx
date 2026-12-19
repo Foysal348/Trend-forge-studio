@@ -135,16 +135,16 @@ export function PeekingMascot() {
 export default PeekingMascot;
 
 const css = `
-.tf-mascot-root{position:fixed;right:0;width:min(126px,26vw,21vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
+.tf-mascot-root{position:fixed;right:0;width:min(98px,21vw,17vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
 .tf-mascot-left{right:auto;left:0;--tf-mascot-dir:-1;}.tf-mascot-right{--tf-mascot-dir:1;}
 .tf-mascot-travel{position:relative;will-change:transform;}
-.tf-mascot-tilt{transform-origin:100% 58%;transform:translateX(36%) rotate(-52deg);}
-.tf-mascot-left .tf-mascot-tilt{transform-origin:0% 58%;transform:translateX(-36%) rotate(52deg);}
-.tf-mascot-grip{position:absolute;right:0;top:56%;width:24px;height:auto;pointer-events:auto;filter:drop-shadow(-2px 3px 6px rgba(0,0,0,0.55));z-index:4;}
+.tf-mascot-tilt{transform-origin:100% 74%;transform:translateX(14%) rotate(-40deg);}
+.tf-mascot-left .tf-mascot-tilt{transform-origin:0% 74%;transform:translateX(-14%) rotate(40deg);}
+.tf-mascot-grip{position:absolute;right:0;top:74%;width:19px;height:auto;pointer-events:auto;filter:drop-shadow(-2px 3px 5px rgba(0,0,0,0.6));z-index:4;}
 .tf-mascot-left .tf-mascot-grip{right:auto;left:0;transform:scaleX(-1);}
-.tf-mascot-art{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 8px 12px #0009) drop-shadow(0 0 5px #ff6b2c38);pointer-events:none;}
+.tf-mascot-art{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 6px 12px rgba(0,0,0,0.65)) drop-shadow(0 0 8px rgba(255,107,44,0.32));pointer-events:none;}
 .tf-mascot-left .tf-mascot-art{transform:scaleX(-1);}
-.tf-mascot-pill{position:absolute;bottom:100%;right:8%;white-space:nowrap;padding:4px 9px;border:1px solid #ff6b2c66;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 10px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px #0007;}
+.tf-mascot-pill{position:absolute;bottom:94%;right:12%;white-space:nowrap;padding:4px 9px;border:1px solid #ff6b2c77;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 9.5px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.55);}
 .tf-mascot-left .tf-mascot-pill{right:auto;left:10%;}
 .tf-mascot-peek .tf-mascot-travel{animation:tf-mascot-in .85s cubic-bezier(.18,.85,.35,1.15) both;}
 .tf-mascot-retreat .tf-mascot-travel{animation:tf-mascot-out .65s cubic-bezier(.5,0,.8,.3) both;}
