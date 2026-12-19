@@ -1,3 +1,4 @@
+import { sumSettledReceipts } from "@/lib/monid/receipt-totals.mjs";
 import { protectedApi } from "@/lib/security/api-access";
 import { reserve, settle } from "@/lib/security/quota.mjs";
 import { workspaceId } from "@/lib/security/workspace.mjs";
@@ -21,6 +22,8 @@ import {
 } from "@/lib/monid/cache";
 import {
   inspectEndpoint,
+  isDeferredOutput,
+  pollRun,
   discoverEndpoints,
   isEndpointWhitelisted,
   MONID_DATA_ENDPOINTS,
@@ -339,7 +342,15 @@ async function handlePOST(req: NextRequest) {
             runId,
           };
 
-          const normalized = normalizeSourceData(plan.source, entry.payload, ctx);
+          let cachedPayload = entry.payload;
+          if (isDeferredOutput(cachedPayload) && entry.receipt?.runId) {
+            const recovered = await pollRun(entry.receipt.runId, { singleCheck: true, expectedProvider: spec.provider, expectedEndpoint: spec.endpoint });
+            if (recovered.receipt.status === "COMPLETED" && !isDeferredOutput(recovered.data)) {
+              cachedPayload = recovered.data;
+              await setCacheEntry(plan.cacheKey, cachedPayload, DATA_CACHE_TTL_SEC, entry.receipt);
+            }
+          }
+          const normalized = normalizeSourceData(plan.source, cachedPayload, ctx);
           const itemCount =
             plan.source === "reddit"
               ? normalized.redditDiscussions.length
@@ -582,11 +593,9 @@ async function handlePOST(req: NextRequest) {
     const totalEstimatedCostUsd = Number(
       receipts.reduce((sum, r) => sum + r.estimatedCostUsd, 0).toFixed(6)
     );
-    const totalActualCostUsd = Number(
-      receipts.reduce((sum, r) => sum + r.actualCostUsd, 0).toFixed(6)
-    );
+    const totalActualCostUsd = sumSettledReceipts(receipts);
 
-    if (budgetReservation?.allowed) await settle(budgetReservation,totalActualCostUsd,receipts.every(receipt=>receipt.cached||receipt.reconciliationStatus==="settled"||receipt.reconciliationStatus==="zero_on_error"||receipt.status==="BLOCKED"));
+    if (budgetReservation?.allowed) await settle(budgetReservation,totalActualCostUsd,receipts.every(receipt=>receipt.cached||receipt.reconciliationStatus==="settled"||receipt.reconciliationStatus==="zero_on_error"||(receipt.status==="BLOCKED"&&receipt.reconciliationStatus!=="unreconciled")));
 
     const result: NicheScanResult = {
       scanId,

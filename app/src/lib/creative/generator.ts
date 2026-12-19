@@ -38,7 +38,7 @@ interface MediaProviderConfig {
   modality: "image" | "voice" | "video";
   source: "minimax" | "elevenlabs" | "heygen";
   discoverQuery: string;
-  preferredProviders: string[];
+  endpoint: string;
   defaultExt: string;
   defaultMime: string;
   fallbackEstimateUsd: number;
@@ -49,16 +49,16 @@ const MEDIA_CONFIGS: Record<"image" | "voice" | "video", MediaProviderConfig> = 
     modality: "image",
     source: "minimax",
     discoverQuery: "minimax image generation",
-    preferredProviders: ["minimax", "fal", "replicate", "openai"],
+    endpoint: "/v1/image_generation",
     defaultExt: "png",
     defaultMime: "image/png",
-    fallbackEstimateUsd: 0.04,
+    fallbackEstimateUsd: 0.0035,
   },
   voice: {
     modality: "voice",
     source: "elevenlabs",
     discoverQuery: "elevenlabs text to speech voiceover",
-    preferredProviders: ["elevenlabs", "minimax", "openai"],
+    endpoint: "/text-to-speech",
     defaultExt: "mp3",
     defaultMime: "audio/mpeg",
     fallbackEstimateUsd: 0.03,
@@ -66,11 +66,11 @@ const MEDIA_CONFIGS: Record<"image" | "voice" | "video", MediaProviderConfig> = 
   video: {
     modality: "video",
     source: "heygen",
-    discoverQuery: "heygen avatar video generation",
-    preferredProviders: ["heygen", "minimax", "kling"],
+    discoverQuery: "heygen video 1 text to video generation",
+    endpoint: "/v1/video/heygen-video-1-t2v",
     defaultExt: "mp4",
     defaultMime: "video/mp4",
-    fallbackEstimateUsd: 0.25,
+    fallbackEstimateUsd: 0.10,
   },
 };
 
@@ -246,20 +246,6 @@ function extractNumber(val: unknown): number | null {
   return null;
 }
 
-function parseBillingModel(raw: unknown): MonidBillingModel {
-  const s = typeof raw === "string" ? raw.toUpperCase() : "";
-  if (
-    s === "PER_CALL" ||
-    s === "PER_RESULT" ||
-    s === "PER_TOKEN" ||
-    s === "PER_SECOND" ||
-    s === "FREE"
-  ) {
-    return s;
-  }
-  return "UNKNOWN";
-}
-
 function looksLikeMediaUrl(
   url: string,
   modality: "image" | "voice" | "video",
@@ -274,16 +260,16 @@ function looksLikeMediaUrl(
   return /\.(mp4|webm|mov|m4v)$/.test(lower);
 }
 
-function findMediaPayload(
+export function findMediaPayload(
   obj: unknown,
   modality: "image" | "voice" | "video",
 ): { remoteUrl?: string; base64?: string; mimeType?: string } {
   const urlHints =
     modality === "image"
-      ? ["image_url", "imageUrl", "img_url", "output_url", "url"]
+      ? ["image_url", "image_urls", "imageUrl", "img_url", "output_url", "url"]
       : modality === "voice"
-        ? ["audio_url", "audioUrl", "voice_url", "output_url", "url"]
-        : ["video_url", "videoUrl", "mp4_url", "output_url", "url"];
+        ? ["audio_url", "audioUrl", "voice_url", "download_link", "output_url", "url"]
+        : ["video_url", "videoUrl", "mp4_url", "download_link", "output_url", "url"];
   const b64Hints = [
     "audio_base64",
     "image_base64",
@@ -355,16 +341,13 @@ function findMediaPayload(
 
       const rec = node as Record<string, unknown>;
       for (const key of urlHints) {
-        const val = rec[key];
-        if (
-          typeof val === "string" &&
-          (val.startsWith("https://") || val.startsWith("http://"))
-        ) {
-          return { remoteUrl: val };
-        }
+        const value = rec[key];
+        const val = Array.isArray(value) ? value[0] : value;
+        if (typeof val === "string" && (val.startsWith("https://") || val.startsWith("http://"))) return { remoteUrl: val };
       }
       for (const key of b64Hints) {
-        const val = rec[key];
+        const value = rec[key];
+        const val = Array.isArray(value) ? value[0] : value;
         if (typeof val === "string" && val.length > 200) {
           if (val.startsWith("data:")) {
             const match = val.match(/^data:([^;]+);base64,(.+)$/);
@@ -502,6 +485,10 @@ async function persistMediaLocally(params: {
     } finally { await reader.cancel().catch(() => {}); }
     buffer = Buffer.concat(chunks);
   } else return null;
+  if (!isValidMediaPayload(buffer, mime, params.defaultMime) && params.defaultMime.startsWith("image/") && !params.mimeType) {
+    const detected = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"].find(candidate => isValidMediaPayload(buffer, candidate, params.defaultMime));
+    if (detected) mime = detected;
+  }
   if (!isValidMediaPayload(buffer, mime, params.defaultMime)) return null;
   const filename = `${sanitizeFilenameSegment(params.assetId)}.${extFromMime(mime, params.defaultExt)}`;
   const directory=path.join(workspaceDirectory(),"media");
@@ -530,63 +517,39 @@ async function monidFetch(
   return { ok: res.ok, status: res.status, data };
 }
 
-function buildMediaInputPayload(
+export function buildMediaInputPayload(
   inspectData: Record<string, unknown>,
   modality: "image" | "voice" | "video",
   brief: AdBrief,
   skuTitle: string,
 ): Record<string, unknown> {
-  const inputSchema =
-    (inspectData.input as Record<string, unknown> | undefined) ?? {};
-  const wrapper =
-    inputSchema.body && typeof inputSchema.body === "object"
-      ? "body"
-      : inputSchema.queryParams && typeof inputSchema.queryParams === "object"
-        ? "queryParams"
-        : "body";
+  const input = (inspectData.input ?? inspectData.inputSchema ?? {}) as Record<string, unknown>;
+  if (!input.body && input.queryParams) throw new Error("Unexpected media input wrapper");
+  // These exact request shapes were verified against live Monid inspect responses.
+  if (modality === "image") return { body: {
+    model: "image-01", prompt: `Clean studio lifestyle ad photo for ${skuTitle}. ${brief.headline}. Realistic lighting. No fake badges or text overlays.`.slice(0,1500),
+    aspect_ratio: "1:1", response_format: "base64", n: 1,
+  } };
+  if (modality === "voice") return { body: {
+    text: brief.script30s.replace(/\[[^\]]+\]\s*/g, "").slice(0,5000),
+    model_id: "eleven_flash_v2_5", voice_id: process.env.TRENDFORGE_VOICE_ID || "21m00Tcm4TlvDq8ikWAM",
+  } };
+  return { body: {
+    prompt: `Five-second vertical product advertisement for ${skuTitle}. ${brief.headline}. ${brief.hooks[0] ?? "Show the product in use."} Natural lighting, smooth camera, no unsupported claims. No music.`.slice(0,16000),
+    resolution: "480p", duration: 5, aspect_ratio: "9:16", prompt_enhancement: "disabled",
+  } };
+}
 
-  const schemaProps =
-    ((inputSchema[wrapper] as Record<string, unknown> | undefined)?.properties as
-      | Record<string, unknown>
-      | undefined) ?? {};
-
-  const promptText =
-    modality === "image"
-      ? `Clean studio product lifestyle ad photo for ${skuTitle}. Visual focus: ${brief.headline}. High contrast, realistic lighting, no fake text overlays or badges.`
-      : modality === "voice"
-        ? brief.script30s.replace(/\[[^\]]+\]\s*/g, "")
-        : `${brief.headline} ${brief.hooks[0]} ${brief.cta}`;
-
-  const fields: Record<string, unknown> = {};
-  const propKeys = Object.keys(schemaProps);
-
-  if (modality === "image") {
-    if (propKeys.includes("prompt") || propKeys.length === 0) {
-      fields.prompt = promptText;
-    } else if (propKeys.includes("text")) {
-      fields.text = promptText;
-    }
-    if (propKeys.includes("aspect_ratio")) fields.aspect_ratio = "1:1";
-  } else if (modality === "voice") {
-    if (propKeys.includes("text") || propKeys.length === 0) {
-      fields.text = promptText;
-    } else if (propKeys.includes("prompt")) {
-      fields.prompt = promptText;
-    }
-    if (propKeys.includes("voice_id")) fields.voice_id = process.env.TRENDFORGE_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
-  } else {
-    if (propKeys.includes("video_inputs") && process.env.TRENDFORGE_AVATAR_ID && process.env.TRENDFORGE_VOICE_ID) {
-      fields.video_inputs = [{ character: { type:"avatar",avatar_id:process.env.TRENDFORGE_AVATAR_ID,avatar_style:"normal" }, voice:{type:"text",input_text:promptText,voice_id:process.env.TRENDFORGE_VOICE_ID} }];
-    } else if (propKeys.includes("script")) {
-      fields.script = promptText;
-    } else if (propKeys.includes("prompt")) {
-      fields.prompt = promptText;
-    } else if (propKeys.includes("text") || propKeys.length === 0) {
-      fields.text = promptText;
-    }
-  }
-
-  return { [wrapper]: fields };
+export function estimateMediaCost(price: Record<string, unknown>, fields: Record<string, unknown>, modality: "image" | "voice" | "video"): number | null {
+  const variants = Array.isArray(price.variants) ? price.variants : Array.isArray(price.tiers) ? price.tiers : [];
+  const matches = variants.find((variant: Record<string, unknown>) => Object.entries((variant.when ?? {}) as Record<string, unknown>).every(([key,value]) => fields[key] === value));
+  const rate = (matches?.price ?? price) as Record<string, unknown>;
+  const amount = extractNumber(rate.amount);
+  if (amount === null || amount < 0 || (variants.length && !matches)) return null;
+  const units = modality === "voice" ? String(fields.text ?? "").length : modality === "video" ? Number(fields.duration) : Number(fields.n ?? 1);
+  const per = extractNumber(rate.per) ?? 1;
+  if (!Number.isFinite(units) || units <= 0 || per <= 0) return null;
+  return Math.ceil(amount * units / per * 1e6) / 1e6;
 }
 
 async function generateSingleMediaAsset(
@@ -598,6 +561,8 @@ async function generateSingleMediaAsset(
   const startedAt = Date.now();
   const createdAt = new Date().toISOString();
   const apiKey = process.env.MONID_API_KEY;
+  let dispatched = false;
+  let chargedRunId: string | undefined;
 
   const makeFailure = (params: {
     status: MonidReceipt["status"];
@@ -612,7 +577,7 @@ async function generateSingleMediaAsset(
   }): { asset: PersistedMediaAsset; receipt: MonidReceipt } => {
     const provider = params.provider ?? config.source;
     const endpoint = params.endpoint ?? `/${config.source}/generate`;
-    const runId = params.runId ?? `failed_${assetId}`;
+    const runId = params.runId ?? chargedRunId ?? `failed_${assetId}`;
     const estimatedCostUsd = params.estimatedCostUsd ?? config.fallbackEstimateUsd;
     const actualCostUsd = params.actualCostUsd ?? 0;
 
@@ -648,7 +613,8 @@ async function generateSingleMediaAsset(
         cached: false,
         capturedAt: new Date().toISOString(),
         errorMessage: redactSecretText(params.error, [apiKey, process.env.THESYS_API_KEY]),
-        zeroBilledOnError: actualCostUsd === 0,
+        zeroBilledOnError: !dispatched,
+        reconciliationStatus: !dispatched ? "zero_on_error" : "unreconciled",
       },
     };
   };
@@ -693,7 +659,7 @@ async function generateSingleMediaAsset(
     const chosen =
       candidates.find((c) => {
         const p = String(c.provider ?? "").toLowerCase();
-        return p === config.source;
+        return p === config.source && (c.endpoint ?? c.path) === config.endpoint;
       });
 
     if (!chosen || typeof chosen.provider !== "string" || typeof chosen.endpoint !== "string") {
@@ -705,7 +671,7 @@ async function generateSingleMediaAsset(
     }
 
     const provider = chosen.provider;
-    const endpoint = chosen.endpoint;
+    const endpoint = config.endpoint;
 
     // 2. Inspect exact schema & pricing
     const inspect = await monidFetch(apiKey, "/v1/inspect", "POST", {
@@ -725,25 +691,8 @@ async function generateSingleMediaAsset(
     }
 
     const inspection = (inspect.data.data && typeof inspect.data.data === "object" ? inspect.data.data : inspect.data) as Record<string, unknown>;
-    const priceObj = inspection.price as Record<string, unknown> | undefined;
-    const estimatedCostUsd =
-      extractNumber(priceObj?.amount) ??
-      extractNumber(inspection.estimatedCost) ??
-      config.fallbackEstimateUsd;
-    const billingModel = parseBillingModel(
-      priceObj?.billingModel ?? priceObj?.model ?? inspection.billingModel,
-    );
-
-    if (estimatedCostUsd > input.maxCostUsd) {
-      return makeFailure({
-        status: "BLOCKED",
-        provider,
-        endpoint,
-        estimatedCostUsd,
-        billingModel,
-        error: `Estimated cost ($${estimatedCostUsd.toFixed(4)}) exceeds maxCost cap ($${input.maxCostUsd.toFixed(4)}).`,
-      });
-    }
+    const priceObj = (inspection.price ?? inspection.pricing ?? {}) as Record<string, unknown>;
+    const billingModel: MonidBillingModel = config.modality === "image" ? "PER_RESULT" : config.modality === "voice" ? "PER_TOKEN" : "PER_SECOND";
 
     // 3. Run with maxCost guard
     const runInput = buildMediaInputPayload(
@@ -755,11 +704,15 @@ async function generateSingleMediaAsset(
 
     const actualWrapper = Object.keys(runInput)[0];
     const fields = runInput[actualWrapper] as Record<string, unknown>;
-    const schema = (inspection.input as Record<string, unknown> | undefined)?.[actualWrapper] as Record<string, unknown> | undefined;
+    const schema = ((inspection.input ?? inspection.inputSchema) as Record<string, unknown> | undefined)?.[actualWrapper] as Record<string, unknown> | undefined;
+    const liveEstimate = estimateMediaCost(priceObj, fields, config.modality);
+    const estimatedCostUsd = liveEstimate ?? config.fallbackEstimateUsd;
+    if (liveEstimate === null || liveEstimate > input.maxCostUsd) return makeFailure({ status:"BLOCKED", provider, endpoint, estimatedCostUsd, billingModel, error:liveEstimate===null?"Unable to reconcile provider price before dispatch.":"Live estimate exceeds the media budget." });
     const missing = (Array.isArray(schema?.required) ? schema.required : []).filter((key) => typeof key === "string" && fields[key] === undefined);
     const invalid=validateProviderFields(schema,fields);
     if (missing.length || invalid.length) return makeFailure({ status: "BLOCKED", provider, endpoint, estimatedCostUsd, billingModel, error: `Media schema validation failed: ${[...missing,...invalid].join(", ")}` });
 
+    dispatched = true;
     const runRes = await monidFetch(
       apiKey,
       "/v1/run",
@@ -780,6 +733,7 @@ async function generateSingleMediaAsset(
           ? runRes.data.id
           : `run_${assetId}`;
 
+    chargedRunId = runId;
     if (runRes.status === 402) {
       return makeFailure({
         status: "BLOCKED",
@@ -847,6 +801,11 @@ async function generateSingleMediaAsset(
       }
     }
 
+    if (String(finalData.status ?? "COMPLETED").toUpperCase() === "COMPLETED" && !findMediaPayload(finalData, config.modality).base64 && !findMediaPayload(finalData, config.modality).remoteUrl) {
+      const retained = await monidFetch(apiKey, `/v1/runs/${encodeURIComponent(runId)}`, "GET");
+      if (retained.ok && retained.data.runId === runId && retained.data.provider === provider && retained.data.endpoint === endpoint) finalData = retained.data;
+    }
+
     const finalStatus = String(finalData.status ?? "COMPLETED").toUpperCase();
     const providerResponse =
       (finalData.providerResponse as Record<string, unknown> | undefined) ?? {};
@@ -854,11 +813,10 @@ async function generateSingleMediaAsset(
       typeof providerResponse.httpStatus === "number"
         ? providerResponse.httpStatus
         : runRes.status;
-    const actualCostUsd =
-      extractNumber(finalData.actualCost) ??
-      extractNumber(finalData.cost) ??
-      extractNumber(finalData.settledCost) ??
-      0;
+    const observedCost = extractNumber(finalData.settledCost) ?? extractNumber(finalData.actualCost) ?? extractNumber(finalData.cost);
+    const actualCostUsd = observedCost ?? 0;
+    const settlementMarker = String(finalData.billingStatus ?? finalData.settlementStatus ?? "").toUpperCase();
+    const reconciled = observedCost !== null && !/UNSETTLED|UNRESOLVED|PENDING/.test(settlementMarker);
 
     if (finalStatus === "RUNNING" || finalStatus === "CREATED") {
       return makeFailure({
@@ -901,7 +859,7 @@ async function generateSingleMediaAsset(
       });
     }
 
-    // 5. Extract & immediately persist media locally to public/generated/
+    // Persist the actual media asset to the private workspace.
     const media = findMediaPayload(finalData, config.modality);
     const persisted = await persistMediaLocally({
       assetId,
@@ -956,6 +914,7 @@ async function generateSingleMediaAsset(
         itemCount: 1,
         cached: false,
         capturedAt: new Date().toISOString(),
+        reconciliationStatus: reconciled ? "settled" : "unreconciled",
       },
     };
   } catch (err) {
@@ -1031,4 +990,20 @@ export async function generateCreativePack(
     receipts,
     createdAt: new Date().toISOString(),
   };
+}
+
+
+/** Recover an already billed Monid output without submitting a new /run. */
+export async function recoverCreativeAsset(original: MonidReceipt, modality: "image" | "voice" | "video"): Promise<{asset: PersistedMediaAsset; receipt: MonidReceipt}> {
+  const config = MEDIA_CONFIGS[modality]; const key = process.env.MONID_API_KEY;
+  if (!key || original.source !== config.source || original.provider !== config.source || original.endpoint !== config.endpoint) throw new Error("Run does not belong to the requested media provider.");
+  const result = await monidFetch(key, `/v1/runs/${encodeURIComponent(original.runId)}`, "GET");
+  const raw = result.data;
+  if (!result.ok || raw.runId !== original.runId || raw.provider !== original.provider || raw.endpoint !== original.endpoint || raw.status !== "COMPLETED") throw new Error("Retained provider output is not complete yet.");
+  const media = findMediaPayload(raw, modality);
+  const persisted = await persistMediaLocally({assetId:`${modality}_${original.runId}`, ...media, defaultExt:config.defaultExt, defaultMime:config.defaultMime});
+  if (!persisted) throw new Error("Retained media was unavailable or failed format validation.");
+  const observedCost=extractNumber(raw.settledCost)??extractNumber(raw.actualCost)??extractNumber(raw.cost);const actualCostUsd=observedCost??0;
+  const receipt:MonidReceipt={...original,id:`rcpt_${crypto.randomUUID().slice(0,8)}`,status:"COMPLETED",actualCostUsd,reconciliationStatus:observedCost===null?"unreconciled":"settled",errorMessage:undefined,zeroBilledOnError:false,itemCount:1,capturedAt: new Date().toISOString(),cached:false};
+  return {asset:{id:`${modality}_${original.runId}`,modality,localUrl:persisted.localUrl,mimeType:persisted.mimeType,provider:original.provider,endpoint:original.endpoint,runId:original.runId,estimatedCostUsd:original.estimatedCostUsd,actualCostUsd,status:"ready",createdAt:receipt.capturedAt},receipt};
 }

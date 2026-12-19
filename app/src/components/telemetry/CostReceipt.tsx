@@ -1,4 +1,5 @@
 "use client";
+import { sumSettledReceipts, summarizeReceiptRuns, receiptRunKey } from "@/lib/monid/receipt-totals.mjs";
 
 import React from "react";
 import type {
@@ -14,6 +15,7 @@ export interface CostReceiptProps {
   preflight?: MonidPreflightItem[];
   wallet?: WalletBalance | null;
   maxCostUsd: number;
+  scanSettledUsd?: number;
   budgetBlocked?: boolean;
   llmUsage?: {
     inputTokens: number;
@@ -101,26 +103,19 @@ export function CostReceipt({
   preflight = [],
   wallet = null,
   maxCostUsd,
+  scanSettledUsd = 0,
   budgetBlocked = false,
   llmUsage = null,
   isOpen,
   onToggle,
 }: CostReceiptProps) {
   const safeMaxCostUsd = safeCost(maxCostUsd);
-  const totalEstimatedUsd = receipts.reduce(
-    (sum, r) => sum + safeCost(r.estimatedCostUsd),
-    0
-  );
-  const totalActualUsd = receipts.reduce(
-    (sum, r) => sum + safeCost(r.actualCostUsd),
-    0
-  );
-  const unreconciledCount = receipts.filter(
-    (r) => r.reconciliationStatus === "unreconciled"
-  ).length;
+  const { estimatedUsd: totalEstimatedUsd, unresolvedKeys } = summarizeReceiptRuns(receipts);
+  const totalActualUsd = sumSettledReceipts(receipts);
+  const unreconciledCount = unresolvedKeys.size;
   const cachedCount = receipts.filter((r) => r.cached).length;
   const budgetPct =
-    safeMaxCostUsd > 0 ? Math.min(100, (totalActualUsd / safeMaxCostUsd) * 100) : 0;
+    safeMaxCostUsd > 0 ? Math.min(100, (safeCost(scanSettledUsd) / safeMaxCostUsd) * 100) : 0;
 
   const handleExportAuditJson = () => {
     const exportedAt = new Date().toISOString();
@@ -283,7 +278,7 @@ export function CostReceipt({
               {formatPennyUsd(totalActualUsd)}
             </strong>{" "}
             <span style={{ color: "var(--tf-muted, #94a3b8)" }}>
-              (Est. {formatPennyUsd(totalEstimatedUsd)} / Cap $
+              (Est. {formatPennyUsd(totalEstimatedUsd)} · Scan cap $
               {safeMaxCostUsd.toFixed(2)})
             </span>
           </span>
@@ -299,7 +294,7 @@ export function CostReceipt({
               fontWeight: 600,
             }}
           >
-            {receipts.length} {receipts.length === 1 ? "call" : "calls"}
+            {receipts.length} {receipts.length === 1 ? "receipt" : "receipts"}
             {cachedCount > 0 ? ` · ${cachedCount} cached` : ""}
           </span>
 
@@ -584,7 +579,8 @@ export function CostReceipt({
                   receipt.status === "TIMEOUT" ||
                   receipt.status === "BLOCKED";
                 const isUnreconciled =
-                  receipt.reconciliationStatus === "unreconciled";
+                  !receipt.cached && unresolvedKeys.has(receiptRunKey(receipt));
+                const recovered = !receipt.cached && (!receipt.reconciliationStatus || receipt.reconciliationStatus === "unreconciled") && !isUnreconciled;
                 const showZeroBilled =
                   !isUnreconciled &&
                   (receipt.zeroBilledOnError ||
@@ -714,6 +710,8 @@ export function CostReceipt({
                           >
                             Unreconciled — Check Wallet
                           </span>
+                        ) : recovered ? (
+                          <span style={{color:"var(--tf-cyan, #06b6d4)"}}>Reconciled by later receipt</span>
                         ) : (
                           <strong style={{ color: "var(--tf-green, #10b981)" }}>
                             Actual: {formatPennyUsd(receipt.actualCostUsd)}

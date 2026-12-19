@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkPassword, configured, createSession, sameOrigin, SESSION_COOKIE } from "@/lib/security/workspace.mjs";
+import { readBoundedJson, checkPassword, configured, createSession, sameOrigin, SESSION_COOKIE } from "@/lib/security/workspace.mjs";
 import { reserve, settle } from "@/lib/security/quota.mjs";
 export const runtime = "nodejs";
 export async function POST(req: Request) {
@@ -9,8 +9,8 @@ export async function POST(req: Request) {
     const attempt = await reserve("global", "login", 0, 30);
     if (!attempt.allowed) return NextResponse.json({error:attempt.message},{status:429});
     await settle(attempt,0,true);
-    const text = await req.text(); if(text.length>4096)return NextResponse.json({error:"Invalid request."},{status:413});
-    const body=JSON.parse(text);
+    let body;
+    try { body=await readBoundedJson(req,4096); } catch(error) {return NextResponse.json({error:"Invalid request."},{status:error instanceof RangeError?413:400});}
     const account=typeof body?.account==="string"?body.account.trim():"owner";
     if(!/^[a-zA-Z0-9_-]{1,64}$/.test(account)||!checkPassword(body?.password,account))return NextResponse.json({error:"Invalid access passcode."},{status:401});
     const response=NextResponse.json({authenticated:true});

@@ -232,6 +232,7 @@ export function AmbientBackgroundCanvas() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      className="tf-ambient-canvas"
       style={{
         position: "fixed",
         inset: 0,
@@ -239,7 +240,6 @@ export function AmbientBackgroundCanvas() {
         height: "100%",
         pointerEvents: "none",
         zIndex: 0,
-        opacity: 0.92,
       }}
     />
   );

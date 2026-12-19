@@ -1,6 +1,9 @@
 export function validateProviderFields(schema,value,field="input",depth=0){
  if(!schema||typeof schema!=="object"||depth>12)return [];
- const errors=[];if(Array.isArray(schema.enum)&&!schema.enum.some(item=>Object.is(item,value)))errors.push(`${field}: value outside enum`);
+ const errors=[];if(Object.hasOwn(schema,"const")&&!Object.is(schema.const,value))errors.push(`${field}: value differs from const`);
+ if(Array.isArray(schema.oneOf)&&schema.oneOf.filter(branch=>validateProviderFields(branch,value,field,depth+1).length===0).length!==1)errors.push(`${field}: expected exactly one valid schema branch`);
+ if(Array.isArray(schema.anyOf)&&!schema.anyOf.some(branch=>validateProviderFields(branch,value,field,depth+1).length===0))errors.push(`${field}: no matching schema branch`);
+ if(Array.isArray(schema.allOf))for(const branch of schema.allOf)errors.push(...validateProviderFields(branch,value,field,depth+1));if(Array.isArray(schema.enum)&&!schema.enum.some(item=>Object.is(item,value)))errors.push(`${field}: value outside enum`);
  const types=Array.isArray(schema.type)?schema.type:schema.type?[schema.type]:[];const actual=value===null?"null":Array.isArray(value)?"array":typeof value;
  if(types.length&&!types.includes(actual)&&!(types.includes("integer")&&Number.isInteger(value)))return [...errors,`${field}: expected ${types.join(" or ")}`];
  if(typeof value==="number"){if(schema.minimum!==undefined&&value<schema.minimum)errors.push(`${field}: below minimum`);if(schema.maximum!==undefined&&value>schema.maximum)errors.push(`${field}: above maximum`);}

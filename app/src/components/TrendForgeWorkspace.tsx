@@ -1,4 +1,5 @@
 "use client";
+import { sumSettledReceipts } from "@/lib/monid/receipt-totals.mjs";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -126,14 +127,7 @@ function mergeScanWaves(
       )
       .toFixed(6)
   );
-  const totalActualCostUsd = Number(
-    receipts
-      .reduce(
-        (sum, r) => sum + (Number.isFinite(r.actualCostUsd) ? r.actualCostUsd : 0),
-        0
-      )
-      .toFixed(6)
-  );
+  const totalActualCostUsd = sumSettledReceipts(receipts);
 
   const sources = { ...fastWave.sources, amazon: amazonWave.sources.amazon };
   const states = Object.values(sources).map((source) => source.freshness);
@@ -333,10 +327,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
   }, [creativePack, allReceipts, storageHydrated, storageKey]);
 
   const totalSpentUsd = useMemo(
-    () =>
-      Number(
-        allReceipts.reduce((sum, r) => sum + (r.actualCostUsd || 0), 0).toFixed(6)
-      ),
+    () => sumSettledReceipts(allReceipts),
     [allReceipts]
   );
 
@@ -719,6 +710,19 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
     [loadWatchlist]
   );
 
+  const handleRecoverCreative = useCallback(async (modality: "image" | "voice" | "video", runId: string) => {
+    setLoadingModality(modality);
+    try {
+      const response = await fetch("/api/creative/recover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modality, runId }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message ?? "Recovery unavailable");
+      setCreativePack(previous => previous && previous[modality]?.runId === runId ? { ...previous, [modality]: data.asset, receipts: dedupeById([...previous.receipts, data.receipt]) } : previous);
+      setPersistedReceipts(previous => dedupeById([...previous, data.receipt]));
+      showToast("Existing provider output recovered without a new paid run.");
+    } catch (error) { setHostError(error instanceof Error ? error.message : "Media recovery failed"); }
+    finally { setLoadingModality(null); }
+  }, [showToast]);
+
   const handleGenerateCreative = useCallback(
     async (modalities: CreativeModality[], confirmedPaid: boolean) => {
       const requestId = ++creativeRequestRef.current;
@@ -1034,6 +1038,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
             preflight={preflight}
             wallet={wallet}
             maxCostUsd={maxCostUsd}
+            scanSettledUsd={scan?.totalActualCostUsd ?? 0}
             budgetBlocked={scan?.budgetBlocked}
             llmUsage={llmUsage}
             isOpen={receiptOpen}
@@ -1084,7 +1089,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                 steps={steps}
                 totalElapsedMs={scanElapsedMs}
                 maxCostUsd={maxCostUsd}
-                spentUsd={totalSpentUsd}
+                spentUsd={scan?.totalActualCostUsd ?? 0}
                 isRunning={isScanning}
               />
               <AnimatedDecisionPipeline
@@ -1341,6 +1346,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                 loadingModality={loadingModality}
                 walletBalanceUsd={wallet?.balanceUsd ?? null}
                 restoredFromCache={restoredCreativeFromCache}
+                onRecover={handleRecoverCreative}
                 onGenerate={(modalities, confirmedPaid) =>
                   void handleGenerateCreative(modalities, confirmedPaid)
                 }

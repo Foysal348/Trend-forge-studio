@@ -82,7 +82,7 @@ export const MONID_MEDIA_ENDPOINTS: Record<
   elevenlabs: {
     source: "elevenlabs",
     provider: "elevenlabs",
-    endpoint: "/v1/text-to-speech",
+    endpoint: "/text-to-speech",
     defaultWrapper: "body",
     defaultRequiredFields: ["text"],
     fallbackEstimatedCostUsd: 0.03,
@@ -91,10 +91,10 @@ export const MONID_MEDIA_ENDPOINTS: Record<
   heygen: {
     source: "heygen",
     provider: "heygen",
-    endpoint: "/v2/video/generate",
+    endpoint: "/v1/video/heygen-video-1-t2v",
     defaultWrapper: "body",
-    defaultRequiredFields: ["video_inputs"],
-    fallbackEstimatedCostUsd: 0.5,
+    defaultRequiredFields: ["prompt", "resolution"],
+    fallbackEstimatedCostUsd: 0.10,
     fallbackBillingModel: "PER_SECOND",
   },
 };
@@ -651,7 +651,8 @@ export async function inspectEndpoint(
     );
 
     const billingModel = normalizeBillingModel(
-      priceObj.model ??
+      priceObj.type ??
+        priceObj.model ??
         priceObj.billingModel ??
         data.billingModel ??
         (parsedPrice.amount === 0 ? "FREE" : spec?.fallbackBillingModel)
@@ -749,6 +750,13 @@ function extractRawProviderPayload(raw: Record<string, unknown>): unknown {
     return raw.data;
   }
   return raw;
+}
+
+export function isDeferredOutput(raw: unknown): boolean {
+  const envelope = toRecord(raw);
+  const provider = toRecord(envelope.providerResponse);
+  return typeof envelope.runId === "string" && envelope.status === "COMPLETED" &&
+    provider.body == null && provider.data == null && envelope.result == null && envelope.output == null && envelope.data == null;
 }
 
 function extractProviderPayload(raw: Record<string, unknown>): unknown {
@@ -1796,6 +1804,12 @@ export async function runMonidEndpoint(
       providerHttpStatus,
       requestId,
     });
+
+    if (isDeferredOutput(raw)) {
+      const recovered = await pollRun(runId, { singleCheck: true, expectedProvider: options.provider, expectedEndpoint: options.endpoint });
+      const ok = recovered.receipt.status === "COMPLETED" && !isDeferredOutput(recovered.data);
+      return { ok, data: ok ? recovered.data : null, receipt: ok ? recovered.receipt : { ...recovered.receipt, status: "PROVIDER_ERROR", errorMessage: "Paid run completed but its retained output is not yet available." } };
+    }
 
     return {
       ok: true,

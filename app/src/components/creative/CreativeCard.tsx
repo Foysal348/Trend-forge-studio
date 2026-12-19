@@ -23,6 +23,7 @@ export interface CreativeCardProps {
   walletBalanceUsd?: number | null;
   restoredFromCache?: boolean;
   onGenerate: (modalities: CreativeModality[], confirmedPaid: boolean) => void;
+  onRecover?: (modality: "image" | "voice" | "video", runId: string) => void;
 }
 
 const ESTIMATED_COSTS: Record<
@@ -44,8 +45,8 @@ const ESTIMATED_COSTS: Record<
   video: {
     label: "UGC Short Video",
     provider: "HeyGen",
-    unitLabel: "~$0.02 / s (est. 15s)",
-    estimatedUsd: 0.3,
+    unitLabel: "~$0.02 / s (5s clip)",
+    estimatedUsd: 0.10,
   },
 };
 
@@ -123,12 +124,14 @@ export function CreativeCard({
   walletBalanceUsd = null,
   restoredFromCache = false,
   onGenerate,
+  onRecover,
 }: CreativeCardProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [pendingPaidModalities, setPendingPaidModalities] = useState<
     CreativeModality[] | null
   >(null);
   const cancelModalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const passedGate = marginPct !== null && marginPct > 0;
@@ -144,7 +147,12 @@ export function CreativeCard({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setPendingPaidModalities(null);
+      } else if (event.key === "Tab" && dialogRef.current) {
+        const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]')];
+        const first = focusable[0], last = focusable.at(-1);
+        if (first && last && (event.shiftKey ? document.activeElement === first : document.activeElement === last)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -406,6 +414,9 @@ export function CreativeCard({
                   : `Generate ${modality === "image" ? "Image" : modality === "voice" ? "Voice" : "Video"}`}
           </button>
 
+          {asset?.status === "failed" && onRecover && !asset.runId.startsWith("failed_") && (
+            <button type="button" disabled={loadingModality !== null} className="tf-btn-ghost" onClick={() => onRecover(modality, asset.runId)}>Recover existing run</button>
+          )}
           {durableUrl && (
             <a
               href={durableUrl}
@@ -525,7 +536,7 @@ export function CreativeCard({
               cursor: loadingModality !== null ? "not-allowed" : "pointer",
             }}
           >
-            Generate Full Pack (~$0.34)
+            Generate Full Pack (~${estimateTotalUsd(["image", "voice", "video"]).toFixed(3)})
           </button>
         </div>
       </div>
@@ -1050,7 +1061,9 @@ export function CreativeCard({
       {/* Pre-run Cost Approval Modal */}
       {pendingPaidModalities && (
         <div
+          ref={dialogRef}
           role="dialog"
+          aria-label="Confirm paid media generation"
           aria-modal="true"
           aria-labelledby="tf-cost-approval-title"
           onClick={() => setPendingPaidModalities(null)}

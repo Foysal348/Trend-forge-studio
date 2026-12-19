@@ -191,9 +191,8 @@ export function OpenUIStrategist({
           if(!finalReceived)throw new Error("Strategist stream ended before validation.");
           if(data.error)throw new Error(data.error.message||"Strategist stream failed.");
         } else data=await res.json();
-        setPreviewCode(null);
-
         if (controller.signal.aborted) return;
+        setPreviewCode(null);
         if (!res.ok) {
           throw new Error(
             data.error?.message || `Chat gateway returned HTTP ${res.status}`

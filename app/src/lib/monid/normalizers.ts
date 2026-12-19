@@ -356,6 +356,8 @@ export function normalizeAmazonPayload(
       ? toRecord(rawRec.data)
       : rawRec;
   let items: unknown[] = [];
+  // Monid can retain the DataForSEO result groups in output[].items.
+  if (Array.isArray(raw)) items = raw.flatMap(group => Array.isArray(toRecord(group).items) ? toRecord(group).items as unknown[] : []);
 
   // DataForSEO standard nested structure: tasks[0].result[0].items
   if (Array.isArray(rec.tasks) && rec.tasks.length > 0) {

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { configured, requestSession, runInWorkspace, sameOrigin } from "./workspace.mjs";
+import { configured, requestSession, runInWorkspace, sameOrigin, readBoundedJson } from "./workspace.mjs";
 import { reserve, settle, journalReceipts } from "./quota.mjs";
 import type { MonidReceipt } from "@/types/trendforge";
 
 type Policy = { route: string; requests: number; budget?: (body: Record<string, unknown>) => number; receiptResponse?: boolean };
 function deny(status: number, message: string) { return NextResponse.json({ error: { message } }, { status }); }
-function knownReceipt(receipt: MonidReceipt) { return receipt.cached || receipt.reconciliationStatus === "settled" || receipt.reconciliationStatus === "zero_on_error" || (receipt.status === "BLOCKED" && receipt.actualCostUsd === 0); }
+function knownReceipt(receipt: MonidReceipt) { return receipt.cached || receipt.reconciliationStatus === "settled" || receipt.reconciliationStatus === "zero_on_error" || (receipt.status === "BLOCKED" && receipt.actualCostUsd === 0 && receipt.reconciliationStatus !== "unreconciled"); }
 export function protectedApi<R extends Request, A extends unknown[]>(handler: (req: R, ...args: A) => Promise<Response>, policy: Policy) {
   return async (req: R, ...args: A): Promise<Response> => {
     if (!configured()) return deny(503, "Production access and durable storage are not configured.");
@@ -14,8 +14,12 @@ export function protectedApi<R extends Request, A extends unknown[]>(handler: (r
     if (req.method !== "GET" && !sameOrigin(req)) return deny(403, "Cross-origin request rejected.");
     let body: Record<string, unknown> = {};
     if (req.method !== "GET" && req.body) {
-      const reader = req.clone().body!.getReader(); const chunks: Uint8Array[] = []; let size = 0;
-      try { while (true) { const {done,value}=await reader.read(); if(done)break;size+=value.byteLength;if(size>256*1024){void reader.cancel();return deny(413,"Request exceeds 256 KiB.");}chunks.push(value); } const decoded=JSON.parse(Buffer.concat(chunks).toString("utf8")); if(decoded && typeof decoded==="object" && !Array.isArray(decoded))body=decoded; } catch { return deny(400,"Invalid JSON body."); }
+      try {
+        const decoded = await readBoundedJson(req.clone(), 256 * 1024);
+        if (decoded && typeof decoded === "object" && !Array.isArray(decoded)) body = decoded;
+      } catch (error) {
+        return deny(error instanceof RangeError ? 413 : 400, error instanceof RangeError ? "Request exceeds 256 KiB." : "Invalid JSON body.");
+      }
     }
     const amount = policy.budget?.(body) ?? 0;
     if (!Number.isFinite(amount) || amount < 0 || amount > 25) return deny(400,"Invalid operation budget.");
