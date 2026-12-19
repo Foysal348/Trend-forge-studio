@@ -26,6 +26,7 @@ import { CreativeCard } from "@/components/creative/CreativeCard";
 import { CostReceipt } from "@/components/telemetry/CostReceipt";
 import { EvidencePanel } from "@/components/telemetry/EvidencePanel";
 import { OpenUIStrategist } from "@/components/strategist/OpenUIStrategist";
+import { OpenUICommandDrawer } from "@/components/strategist/OpenUICommandDrawer";
 import { AmbientBackgroundCanvas } from "@/components/ui/AmbientBackgroundCanvas";
 import { PeekingMascot } from "@/components/ui/PeekingMascot";
 import { RevenueWaveCanvas } from "@/components/ui/RevenueWaveCanvas";
@@ -1461,6 +1462,15 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
             </div>
           </div>
         </footer>
+
+        <OpenUICommandDrawer
+          key={`drawer:${scan?.scanId ?? "empty"}:${selectedSku?.id ?? "none"}`}
+          scan={scan}
+          marginOutput={marginOutput}
+          selectedSkuTitle={activeSkuTitle}
+          onSaveSelected={selectedSku ? () => handleAddWatchlist(selectedSku) : undefined}
+          onUsageUpdate={setLlmUsage}
+        />
       </div>
     </ErrorBoundary>
   );
