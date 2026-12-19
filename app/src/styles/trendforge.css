@@ -1322,3 +1322,49 @@ body,
     transform: none;
   }
 }
+
+
+/* ==========================================================================
+   Living UI Motion Utilities (adapted from creatorrevenue-ai)
+   ========================================================================== */
+.dot-grid-navy {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgba(148, 163, 184, 0.16) 1px,
+    transparent 0
+  );
+  background-size: 22px 22px;
+}
+
+@keyframes circuitDash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+.circuit-dash {
+  animation: circuitDash 1.4s linear infinite;
+}
+
+@keyframes energyBeam {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.energy-beam {
+  animation: energyBeam 2.4s ease-in-out infinite;
+}
+
+@keyframes tfSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tf-spin {
+  animation: tfSpin 1s linear infinite;
+}

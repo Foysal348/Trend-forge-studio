@@ -1,9 +1,23 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookmarkCheck,
+  FileSearch,
+  Flame,
+  Radar,
+  Receipt,
+  RefreshCw,
+  Scale,
+  SlidersHorizontal,
+  Sparkles,
+  Terminal,
+} from "lucide-react";
 import { RunProgress } from "@/components/radar/RunProgress";
 import { HeatScore } from "@/components/radar/HeatScore";
 import { SourceCard } from "@/components/radar/SourceCard";
+import { LiveOrchestrationGraph } from "@/components/radar/LiveOrchestrationGraph";
+import { AnimatedDecisionPipeline } from "@/components/radar/AnimatedDecisionPipeline";
 import { ArbitrageTable } from "@/components/arbitrage/ArbitrageTable";
 import { MarginSliders } from "@/components/margin/MarginSliders";
 import { WatchlistPanel } from "@/components/watchlist/WatchlistPanel";
@@ -11,6 +25,10 @@ import { CreativeCard } from "@/components/creative/CreativeCard";
 import { CostReceipt } from "@/components/telemetry/CostReceipt";
 import { EvidencePanel } from "@/components/telemetry/EvidencePanel";
 import { OpenUIStrategist } from "@/components/strategist/OpenUIStrategist";
+import { AmbientBackgroundCanvas } from "@/components/ui/AmbientBackgroundCanvas";
+import { RevenueWaveCanvas } from "@/components/ui/RevenueWaveCanvas";
+import { SpotlightCard } from "@/components/ui/SpotlightCard";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import {
   CreativeSkeleton,
   RadarSkeleton,
@@ -654,7 +672,8 @@ export default function TrendForgeWorkspace() {
 
   return (
     <ErrorBoundary>
-      <div className="tf-app">
+      <div className="tf-app" style={{ position: "relative" }}>
+        <AmbientBackgroundCanvas />
         {/* FULL-BLEED STICKY COMMAND HEADER */}
         <header className="tf-header">
           <div className="tf-header-wrap">
@@ -662,19 +681,18 @@ export default function TrendForgeWorkspace() {
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
               <div
                 style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
                   background: "linear-gradient(135deg, #ff6b2c, #f43f5e)",
                   display: "grid",
                   placeItems: "center",
-                  fontWeight: 800,
-                  fontSize: "1.05rem",
-                  boxShadow: "0 0 24px rgba(255,107,44,0.35)",
+                  color: "#ffffff",
+                  boxShadow: "0 0 26px rgba(255,107,44,0.42)",
                 }}
                 aria-hidden="true"
               >
-                TF
+                <Flame size={20} strokeWidth={2.4} />
               </div>
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -697,6 +715,7 @@ export default function TrendForgeWorkspace() {
                 className="tf-btn-ghost"
                 onClick={() => setEvidenceOpen((v) => !v)}
               >
+                <FileSearch size={14} />
                 Evidence ({scan?.evidence.length ?? 0})
               </button>
               <button
@@ -709,13 +728,20 @@ export default function TrendForgeWorkspace() {
                     : "rgba(6,182,212,0.35)",
                 }}
               >
+                <Receipt size={14} color="#06b6d4" />
                 Monid Receipts ·{" "}
-                <span className="tf-num" style={{ color: "var(--tf-cyan, #06b6d4)", fontWeight: 700 }}>
-                  ${totalSpentUsd.toFixed(4)}
-                </span>
+                <AnimatedNumber
+                  value={totalSpentUsd}
+                  formatter={(v) => `$${v.toFixed(4)}`}
+                  className="tf-num"
+                />
                 {wallet?.balanceUsd !== null && wallet?.balanceUsd !== undefined ? (
-                  <span className="tf-num" style={{ marginLeft: "0.4rem", color: wallet.lowBalance ? "var(--tf-amber, #f59e0b)" : "var(--tf-green, #10b981)" }}>
-                    · Wallet ${wallet.balanceUsd.toFixed(2)}
+                  <span className="tf-num" style={{ marginLeft: "0.35rem", color: wallet.lowBalance ? "var(--tf-amber, #f59e0b)" : "var(--tf-green, #10b981)" }}>
+                    · Wallet{" "}
+                    <AnimatedNumber
+                      value={wallet.balanceUsd}
+                      formatter={(v) => `$${v.toFixed(2)}`}
+                    />
                   </span>
                 ) : null}
               </button>
@@ -836,35 +862,40 @@ export default function TrendForgeWorkspace() {
           <nav className="tf-tabs" aria-label="TrendForge screens">
             {(
               [
-                { id: "radar", label: "1. Opportunity Radar", badge: scan ? `${scan.heatScore.total}/100` : undefined },
+                { id: "radar", label: "Opportunity Radar", icon: <Radar size={14} />, badge: scan ? `${scan.heatScore.total}/100` : undefined },
                 {
                   id: "arbitrage",
-                  label: "2. Match & Arbitrage",
+                  label: "Match & Arbitrage",
+                  icon: <Scale size={14} />,
                   badge: scan
                     ? `${scan.arbitrageRows.length} ok · ${scan.needsReviewRows.length} review`
                     : undefined,
                 },
                 {
                   id: "margin",
-                  label: "3. Margin Simulator",
+                  label: "Margin Simulator",
+                  icon: <SlidersHorizontal size={14} />,
                   badge: "0 LLM",
                 },
                 {
                   id: "creative",
-                  label: "4. Creative Studio",
+                  label: "Creative Studio",
+                  icon: <Sparkles size={14} />,
                   badge: creativePack ? "Ready" : undefined,
                 },
                 {
                   id: "watchlist",
-                  label: "5. Watchlist & Diff",
+                  label: "Watchlist & Diff",
+                  icon: <BookmarkCheck size={14} />,
                   badge: watchlist.length > 0 ? String(watchlist.length) : undefined,
                 },
                 {
                   id: "strategist",
-                  label: "6. OpenUI Renderer",
+                  label: "OpenUI Renderer",
+                  icon: <Terminal size={14} />,
                   badge: "Live Lang",
                 },
-              ] as Array<{ id: WorkspaceTab; label: string; badge?: string }>
+              ] as Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode; badge?: string }>
             ).map((tab) => (
               <button
                 key={tab.id}
@@ -872,6 +903,7 @@ export default function TrendForgeWorkspace() {
                 className={`tf-tab ${activeTab === tab.id ? "tf-tab-active" : ""}`}
                 onClick={() => setActiveTab(tab.id)}
               >
+                {tab.icon}
                 <span>{tab.label}</span>
                 {tab.badge ? <span className="tf-tab-badge">{tab.badge}</span> : null}
               </button>
@@ -919,17 +951,24 @@ export default function TrendForgeWorkspace() {
             </div>
           ) : null}
 
-          {/* LIVE STEP PROGRESS */}
+          {/* LIVE STEP PROGRESS + DECISION PIPELINE */}
           {(isScanning || steps.length > 0) && activeTab === "radar" ? (
-            <RunProgress
-              steps={steps}
-              totalElapsedMs={
-                isScanning && scanStartMs ? Date.now() - scanStartMs : scanElapsedMs
-              }
-              maxCostUsd={maxCostUsd}
-              spentUsd={totalSpentUsd}
-              isRunning={isScanning}
-            />
+            <>
+              <RunProgress
+                steps={steps}
+                totalElapsedMs={
+                  isScanning && scanStartMs ? Date.now() - scanStartMs : scanElapsedMs
+                }
+                maxCostUsd={maxCostUsd}
+                spentUsd={totalSpentUsd}
+                isRunning={isScanning}
+              />
+              <AnimatedDecisionPipeline
+                steps={steps}
+                receipts={allReceipts}
+                isRunning={isScanning}
+              />
+            </>
           ) : null}
 
           {/* SCREEN 1: OPPORTUNITY RADAR */}
@@ -937,74 +976,86 @@ export default function TrendForgeWorkspace() {
             !scan && isScanning ? (
               <RadarSkeleton />
             ) : !scan ? (
-              <section className="tf-card tf-hero-empty">
-                <div style={{ maxWidth: 860, margin: "0 auto", textAlign: "center", display: "flex", flexDirection: "column", gap: "1.1rem", alignItems: "center" }}>
-                  <span className="tf-badge" style={{ background: "rgba(255,107,44,0.14)", color: "#ff8c5a", border: "1px solid rgba(255,107,44,0.38)", padding: "5px 12px" }}>
-                    Burn The Chat · Application Track + Best Use of Monid
-                  </span>
-                  <h2 style={{ fontSize: "2.15rem", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.15, color: "#ffffff" }}>
-                    Stop guessing product margins from chat walls.
-                  </h2>
-                  <p style={{ fontSize: "0.98rem", color: "#94a3b8", lineHeight: 1.65, maxWidth: 680 }}>
-                    Type any product niche above. TrendForge runs live Monid calls across{" "}
-                    <strong style={{ color: "#f3f6fc" }}>TikTok Shop, Amazon, 1688 Wholesale &amp; Reddit</strong>, catches pack-size traps before you buy inventory, lets you stress-test true landed margin with{" "}
-                    <strong style={{ color: "#10b981" }}>0 LLM tokens</strong>, tracks daily changes on a Watchlist, and forges grounded AI ad creatives.
-                  </p>
-                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
-                    <button
-                      type="button"
-                      className="tf-btn-primary"
-                      onClick={() => void launchLiveScan("portable blender", false)}
-                      style={{ padding: "0.8rem 1.6rem", fontSize: "0.95rem" }}
-                    >
-                      Launch Live Scan: &ldquo;portable blender&rdquo; (~$0.006)
-                    </button>
-                    <button
-                      type="button"
-                      className="tf-btn-ghost"
-                      onClick={() => setActiveTab("margin")}
-                      style={{ padding: "0.8rem 1.3rem", fontSize: "0.92rem" }}
-                    >
-                      Try 0-LLM Margin Simulator →
-                    </button>
+              <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+                <section
+                  className="tf-card tf-hero-empty"
+                  style={{ position: "relative", overflow: "hidden" }}
+                >
+                  <RevenueWaveCanvas />
+                  <div style={{ position: "relative", zIndex: 2, maxWidth: 880, margin: "0 auto", textAlign: "center", display: "flex", flexDirection: "column", gap: "1.1rem", alignItems: "center" }}>
+                    <span className="tf-badge" style={{ background: "rgba(255,107,44,0.16)", color: "#ff8c5a", border: "1px solid rgba(255,107,44,0.42)", padding: "5px 14px" }}>
+                      Burn The Chat · Application Track + Best Use of Monid
+                    </span>
+                    <h2 style={{ fontSize: "2.3rem", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.12, color: "#ffffff" }}>
+                      Stop guessing product margins from chat walls.
+                    </h2>
+                    <p style={{ fontSize: "0.98rem", color: "#cbd5e1", lineHeight: 1.65, maxWidth: 680 }}>
+                      Type any product niche above. TrendForge runs live Monid calls across{" "}
+                      <strong style={{ color: "#ffffff" }}>TikTok Shop, Amazon, 1688 Wholesale &amp; Reddit</strong>, catches pack-size traps before you buy inventory, lets you stress-test true landed margin with{" "}
+                      <strong style={{ color: "#34d399" }}>0 LLM tokens</strong>, tracks daily changes on a Watchlist, and forges grounded AI ad creatives.
+                    </p>
+                    <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
+                      <button
+                        type="button"
+                        className="tf-btn-primary"
+                        onClick={() => void launchLiveScan("portable blender", false)}
+                        style={{ padding: "0.85rem 1.7rem", fontSize: "0.95rem" }}
+                      >
+                        <RefreshCw size={15} />
+                        Launch Live Scan: &ldquo;portable blender&rdquo; (~$0.006)
+                      </button>
+                      <button
+                        type="button"
+                        className="tf-btn-ghost"
+                        onClick={() => setActiveTab("margin")}
+                        style={{ padding: "0.85rem 1.35rem", fontSize: "0.92rem" }}
+                      >
+                        Try 0-LLM Margin Simulator →
+                      </button>
+                    </div>
+                    <div className="tf-hero-pillars">
+                      <SpotlightCard accentBar="cyan" tilt style={{ padding: "1.1rem 1.15rem" }}>
+                        <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#06b6d4", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                          1 · Live 4-Source Radar
+                        </div>
+                        <div style={{ fontSize: "0.96rem", fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
+                          TikTok × Amazon × 1688 × Reddit
+                        </div>
+                        <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>
+                          Fast sources stream in ~4–8s while Amazon merges in parallel. Every call shows runId &amp; actual settled cost.
+                        </p>
+                      </SpotlightCard>
+                      <SpotlightCard accentBar="emerald" tilt style={{ padding: "1.1rem 1.15rem" }}>
+                        <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#10b981", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                          2 · Trap Detector + 0-LLM Math
+                        </div>
+                        <div style={{ fontSize: "0.96rem", fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
+                          Pack-Size Match &amp; Downside Stress
+                        </div>
+                        <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>
+                          Flags mismatched packs into Needs Review and flips thin deals red when PPC or freight spikes — zero LLM tokens per slide.
+                        </p>
+                      </SpotlightCard>
+                      <SpotlightCard accentBar="ember" tilt style={{ padding: "1.1rem 1.15rem" }}>
+                        <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#ff6b2c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                          3 · Watchlist + Ad Studio
+                        </div>
+                        <div style={{ fontSize: "0.96rem", fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
+                          Snapshot Diffs &amp; Grounded Creatives
+                        </div>
+                        <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>
+                          Track price/margin deltas over time and turn real Reddit buyer complaints into MiniMax image, ElevenLabs voice &amp; HeyGen video.
+                        </p>
+                      </SpotlightCard>
+                    </div>
                   </div>
-                  <div className="tf-hero-pillars">
-                    <div className="tf-card" style={{ padding: "1rem 1.1rem", background: "rgba(9,11,16,0.55)" }}>
-                      <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#06b6d4", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                        1 · Live 4-Source Radar
-                      </div>
-                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "#f3f6fc", marginTop: 4 }}>
-                        TikTok × Amazon × 1688 × Reddit
-                      </div>
-                      <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
-                        Fast sources stream in ~4–8s while Amazon merges in parallel. Every call shows runId &amp; actual settled cost.
-                      </p>
-                    </div>
-                    <div className="tf-card" style={{ padding: "1rem 1.1rem", background: "rgba(9,11,16,0.55)" }}>
-                      <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#10b981", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                        2 · Trap Detector + 0-LLM Math
-                      </div>
-                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "#f3f6fc", marginTop: 4 }}>
-                        Pack-Size Match &amp; Downside Stress
-                      </div>
-                      <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
-                        Flags mismatched packs into Needs Review and flips thin deals red when PPC or freight spikes — zero LLM tokens per slide.
-                      </p>
-                    </div>
-                    <div className="tf-card" style={{ padding: "1rem 1.1rem", background: "rgba(9,11,16,0.55)" }}>
-                      <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#ff6b2c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                        3 · Watchlist + Ad Studio
-                      </div>
-                      <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "#f3f6fc", marginTop: 4 }}>
-                        Snapshot Diffs &amp; Grounded Creatives
-                      </div>
-                      <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
-                        Track price/margin deltas over time and turn real Reddit buyer complaints into MiniMax image, ElevenLabs voice &amp; HeyGen video.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </section>
+                </section>
+                <LiveOrchestrationGraph
+                  scan={scan}
+                  isScanning={isScanning}
+                  receipts={allReceipts}
+                />
+              </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
                 <HeatScore heatScore={scan.heatScore} niche={scan.niche} />

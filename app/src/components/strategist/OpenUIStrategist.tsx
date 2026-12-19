@@ -32,6 +32,11 @@ export function OpenUIStrategist({
   const [isLoading, setIsLoading] = useState(false);
   const [showSource, setShowSource] = useState(false);
   const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [grounding, setGrounding] = useState<{
+    grounded: boolean;
+    checkedNumbers: number;
+    summary: string;
+  } | null>(null);
   const [lastValidCode, setLastValidCode] = useState<string | null>(null);
   const [renderErrors, setRenderErrors] = useState<string[]>([]);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -131,6 +136,11 @@ export function OpenUIStrategist({
         const data = (await res.json()) as {
           text?: string;
           sanitized?: string;
+          grounding?: {
+            grounded: boolean;
+            checkedNumbers: number;
+            summary: string;
+          };
           error?: { message?: string };
         };
 
@@ -138,6 +148,10 @@ export function OpenUIStrategist({
           throw new Error(
             data.error?.message || `Chat gateway returned HTTP ${res.status}`
           );
+        }
+
+        if (data.grounding) {
+          setGrounding(data.grounding);
         }
 
         const replyText = (data.sanitized || data.text || "").trim();
@@ -286,18 +300,44 @@ export function OpenUIStrategist({
         ) : null}
 
         {aiResponse ? (
-          <div
-            style={{
-              padding: "0.9rem 1rem",
-              borderRadius: "10px",
-              background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              fontSize: "0.88rem",
-              lineHeight: 1.6,
-              whiteSpace: "pre-wrap",
-            }}
-          >
-            {aiResponse}
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+            {grounding ? (
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  alignSelf: "flex-start",
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  background: grounding.grounded
+                    ? "rgba(16,185,129,0.14)"
+                    : "rgba(245,158,11,0.16)",
+                  border: grounding.grounded
+                    ? "1px solid rgba(16,185,129,0.4)"
+                    : "1px solid rgba(245,158,11,0.4)",
+                  color: grounding.grounded ? "#6ee7b7" : "#fcd34d",
+                }}
+              >
+                {grounding.grounded ? "✓ Grounding Verified" : "⚠ Grounding Notice"} ·{" "}
+                {grounding.summary}
+              </div>
+            ) : null}
+            <div
+              style={{
+                padding: "0.9rem 1rem",
+                borderRadius: "10px",
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(255,255,255,0.08)",
+                fontSize: "0.88rem",
+                lineHeight: 1.6,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {aiResponse}
+            </div>
           </div>
         ) : null}
       </div>

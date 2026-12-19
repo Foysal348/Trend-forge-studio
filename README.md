@@ -58,3 +58,15 @@ Combined results: [problems](research/synthesis/problems.md) · [ideas](research
 - [x] Build the app (4 parallel subagents + Phase 2 integration + production build verified)
 - [ ] Polish, record the demo video, post on X/LinkedIn
 - [ ] Submit (select Application + Best Use of Monid + Leaderboard)
+
+
+---
+
+## 🏗️ Architecture
+
+![TrendForge Studio Architecture](docs/architecture.svg)
+
+## 🔍 Transparency Notice
+- **Live vs. Cached Data:** Every Monid call records its `runId`, `providerResponse.httpStatus`, region, capture timestamp, and freshness badge (`Live` / `Cached` / `Stale` / `Unavailable`). Cached runs are never labeled as Live.
+- **Estimated vs. Settled Cost:** Pre-flight catalog estimates (`inspect`) and post-run actual settled costs are tracked separately in the Monid Penny-Meter. Provider errors (4xx/5xx) settle at `$0`.
+- **Deterministic Math & Grounding:** All landed-cost, contribution margin, break-even ROAS, and Base/Upside/Downside stress scenarios run deterministically (`POST /api/margin`, `0 LLM tokens`). LLM responses in OpenUI Renderer are checked by a 5% numeric grounding validator (`#959`).

@@ -15,6 +15,7 @@ import {
 import { storeTurn } from "@/lib/history";
 import { DEFAULT_MODEL, resolveRequestedModel } from "@/lib/models";
 import { ownsThread } from "@/lib/openui";
+import { validateGrounding } from "@/lib/openui-server/grounding";
 import { sanitizeOpenUILang } from "@/lib/openui-server/sanitizer";
 import { appTools } from "@/lib/tools";
 
@@ -226,10 +227,13 @@ export async function POST(req: Request) {
         });
 
         const sanitizedText = sanitizeOpenUILang(result.text);
+        const grounding = validateGrounding(sanitizedText, context);
 
         return Response.json(
           {
             text: sanitizedText,
+            sanitized: sanitizedText,
+            grounding,
             model: candidateModel,
             threadId: resolvedThreadId,
             localMode,
