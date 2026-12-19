@@ -57,6 +57,7 @@ export function PeekingMascot() {
       <style>{css}</style>
       <div className="tf-mascot-travel">
         <div className="tf-mascot-pill">{scene.phase === 'flee' ? 'Eek! 💨' : scene.phrase}</div>
+        <div className="tf-mascot-tilt">
         <svg onMouseEnter={() => flee.current()} onPointerDown={() => flee.current()} className="tf-mascot-art" viewBox="0 0 260 270" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id={`${id}-skin`} x1="80" y1="65" x2="200" y2="200" gradientUnits="userSpaceOnUse"><stop stopColor="#fff1cf"/><stop offset=".55" stopColor="#ffc48e"/><stop offset="1" stopColor="#e98159"/></linearGradient>
@@ -114,6 +115,7 @@ export function PeekingMascot() {
           </g>
 
         </svg>
+        </div>
       </div>
     </div>
   );
@@ -121,9 +123,11 @@ export function PeekingMascot() {
 export default PeekingMascot;
 
 const css = `
-.tf-mascot-root{position:fixed;right:0;width:min(116px,24vw,19vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
+.tf-mascot-root{position:fixed;right:0;width:min(126px,26vw,21vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
 .tf-mascot-left{right:auto;left:0;--tf-mascot-dir:-1;}.tf-mascot-right{--tf-mascot-dir:1;}
 .tf-mascot-travel{position:relative;will-change:transform;}
+.tf-mascot-tilt{transform-origin:100% 92%;transform:translateX(26%) rotate(-34deg);}
+.tf-mascot-left .tf-mascot-tilt{transform-origin:0% 92%;transform:translateX(-26%) rotate(34deg);}
 .tf-mascot-art{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 8px 12px #0009) drop-shadow(0 0 5px #ff6b2c38);pointer-events:none;}
 .tf-mascot-left .tf-mascot-art{transform:scaleX(-1);}
 .tf-mascot-pill{position:absolute;bottom:100%;right:8%;white-space:nowrap;padding:4px 9px;border:1px solid #ff6b2c66;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 10px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px #0007;}
