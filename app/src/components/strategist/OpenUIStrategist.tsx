@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Renderer } from "@openuidev/react-lang";
 import {
   buildGroundedOpenUILang,
   trendforgeLibrary,
 } from "@/lib/openui-library";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import type {
   MarginOutput,
   NicheScanResult,
@@ -37,9 +38,17 @@ export function OpenUIStrategist({
     checkedNumbers: number;
     summary: string;
   } | null>(null);
-  const [lastValidCode, setLastValidCode] = useState<string | null>(null);
+  const [customCode, setCustomCode] = useState<string | null>(null);
+  const lastValidCustomCodeRef = useRef<string | null>(null);
   const [renderErrors, setRenderErrors] = useState<string[]>([]);
   const [apiError, setApiError] = useState<string | null>(null);
+
+  // Reset AI-generated custom OpenUI screen when switching to a new niche/scan
+  useEffect(() => {
+    setCustomCode(null);
+    lastValidCustomCodeRef.current = null;
+    setRenderErrors([]);
+  }, [scan?.niche, scan?.capturedAt]);
 
   const defaultGroundedCode = useMemo(() => {
     if (!scan) return null;
@@ -59,7 +68,7 @@ export function OpenUIStrategist({
     });
   }, [scan, marginOutput, selectedSkuTitle]);
 
-  const activeCode = lastValidCode || defaultGroundedCode;
+  const activeCode = customCode || defaultGroundedCode;
 
   const toolProvider = useMemo(
     () => ({
@@ -159,7 +168,8 @@ export function OpenUIStrategist({
           replyText.includes("StrategistBoard(") ||
           replyText.includes("DecisionBanner(")
         ) {
-          setLastValidCode(replyText);
+          setRenderErrors([]);
+          setCustomCode(replyText);
         } else {
           setAiResponse(replyText || "No response text returned.");
         }
@@ -212,14 +222,30 @@ export function OpenUIStrategist({
             border: "1px solid var(--tf-border, rgba(255,255,255,0.08))",
           }}
         >
-          <Renderer
-            response={activeCode}
-            library={trendforgeLibrary}
-            toolProvider={toolProvider}
-            onError={(errs) => {
-              setRenderErrors(errs.map((e) => e.message));
+          <ErrorBoundary
+            fallbackTitle="OpenUI Renderer Error — last valid state preserved"
+            onRetry={() => {
+              setCustomCode(lastValidCustomCodeRef.current);
+              setRenderErrors([]);
             }}
-          />
+          >
+            <Renderer
+              response={activeCode}
+              library={trendforgeLibrary}
+              toolProvider={toolProvider}
+              onError={(errs) => {
+                if (errs.length > 0) {
+                  setRenderErrors(errs.map((e) => e.message));
+                  // Revert broken custom OpenUI Lang back to last valid screen (#1955/#1978)
+                  if (customCode && customCode !== lastValidCustomCodeRef.current) {
+                    setCustomCode(lastValidCustomCodeRef.current);
+                  }
+                } else if (customCode) {
+                  lastValidCustomCodeRef.current = customCode;
+                }
+              }}
+            />
+          </ErrorBoundary>
         </div>
       ) : (
         <div style={{ padding: "1.25rem", textAlign: "center", color: "var(--tf-muted, #94a3b8)", fontSize: "0.9rem" }}>
@@ -270,7 +296,7 @@ export function OpenUIStrategist({
             e.preventDefault();
             askStrategist(question);
           }}
-          style={{ display: "flex", gap: "0.6rem" }}
+          style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}
         >
           <input
             type="text"
@@ -279,7 +305,7 @@ export function OpenUIStrategist({
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ask the OpenUI strategist about this niche (strictly grounded in live Monid data)..."
             aria-label="Ask OpenUI strategist"
-            style={{ flex: 1 }}
+            style={{ flex: "1 1 240px" }}
           />
           <button
             type="submit"

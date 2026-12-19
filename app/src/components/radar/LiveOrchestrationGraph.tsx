@@ -221,9 +221,11 @@ export function LiveOrchestrationGraph({
             <button
               key={node.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => setActiveNode(node.id)}
               style={{
                 position: "relative",
+                cursor: "pointer",
                 textAlign: "left",
                 padding: "11px 12px",
                 borderRadius: "12px",

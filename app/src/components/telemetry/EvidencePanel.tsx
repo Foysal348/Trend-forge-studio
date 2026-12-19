@@ -240,18 +240,23 @@ export function EvidencePanel({
             margin: 0,
             padding: 0,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
             gap: "12px",
           }}
         >
           {filteredEvidence.map((item, idx) => {
-            const platform = PLATFORM_META[item.source];
+            const platform = PLATFORM_META[item.source] ?? {
+              label: String(item.source || "Unknown"),
+              color: "#94a3b8",
+              bg: "rgba(148, 163, 184, 0.14)",
+            };
             const freshness = getFreshnessBadge(item.freshness);
             const validatedLink = getSafeHttpUrl(item.url);
+            const safeRunId = item.runId || "";
 
             return (
               <li
-                key={item.id}
+                key={`${item.id || safeRunId}-${idx}`}
                 className="tf-evidence-card"
                 style={{
                   background: "var(--tf-surface, #161c2c)",
@@ -370,11 +375,11 @@ export function EvidencePanel({
                     }}
                   >
                     <span>Captured {formatCaptureTime(item.capturedAt)}</span>
-                    <span title={item.runId}>
+                    <span title={safeRunId}>
                       runId:{" "}
                       <code style={{ color: "var(--tf-text, #f1f5f9)" }}>
-                        {item.runId.slice(0, 10)}
-                        {item.runId.length > 10 ? "…" : ""}
+                        {safeRunId.slice(0, 10)}
+                        {safeRunId.length > 10 ? "…" : ""}
                       </code>
                     </span>
                   </div>

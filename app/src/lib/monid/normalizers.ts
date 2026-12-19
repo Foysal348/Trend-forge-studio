@@ -41,8 +41,8 @@ function parseNullableNumber(val: unknown): number | null {
   if (typeof val === "string") {
     const trimmed = val.trim();
     if (!trimmed) return null;
-    // Handle ranges like "$4.40 - $11.92" -> take the first number
-    const rangeMatch = trimmed.match(/(\d[\d,]*(?:\.\d+)?)/);
+    // Handle ranges like "$4.40 - $11.92" -> take the first number, preserving any leading sign
+    const rangeMatch = trimmed.match(/(-?\d[\d,]*(?:\.\d+)?)/);
     if (!rangeMatch) return null;
     const cleaned = rangeMatch[1].replace(/,/g, "");
     const num = Number.parseFloat(cleaned);
@@ -77,7 +77,7 @@ export function parseCompactCount(raw: unknown): number | null {
   if (typeof raw !== "string") {
     return null;
   }
-  const match = raw.match(/(\d+(?:[.,]\d+)?)\s*([kKmMbB])?/);
+  const match = raw.match(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*([kKmMbB])?/);
   if (!match) return null;
   const base = Number.parseFloat(match[1].replace(/,/g, ""));
   if (!Number.isFinite(base)) return null;
@@ -91,15 +91,15 @@ export function parseCompactCount(raw: unknown): number | null {
 export function extractPackCount(text?: string | null): number {
   if (!text) return 1;
   const patterns = [
-    /\b(\d{1,2})\s*[- ]?\s*pack\b/i,
-    /\bpack\s+of\s+(\d{1,2})\b/i,
-    /\bset\s+of\s+(\d{1,2})\b/i,
-    /\b(\d{1,2})\s*pcs\b/i,
-    /\b(\d{1,2})\s*pieces?\b/i,
-    /\b(\d{1,2})\s*count\b/i,
-    /\b(\d{1,2})\s*ct\b/i,
-    /\b(\d{1,2})\s*pairs?\b/i,
-    /\b(\d{1,2})x\s+[a-z]/i,
+    /(?<![.\d])(\d{1,2})\s*[- ]?\s*pack\b/i,
+    /\bpack\s+of\s+(\d{1,2})\b(?![.\d])/i,
+    /\bset\s+of\s+(\d{1,2})\b(?![.\d])/i,
+    /(?<![.\d])(\d{1,2})\s*pcs\b/i,
+    /(?<![.\d])(\d{1,2})\s*pieces?\b/i,
+    /(?<![.\d])(\d{1,2})\s*count\b/i,
+    /(?<![.\d])(\d{1,2})\s*ct\b/i,
+    /(?<![.\d])(\d{1,2})\s*pairs?\b/i,
+    /(?<![.\d])(\d{1,2})x\s+(?!magnif|zoom|fast|strong|long|more|less|speed|power|optical|digital|bright|thick|big|large|high|better|quick|durab|life|battery|capacity|watt|volt|blade|layer|mode|gear|level)[a-z]/i,
   ];
   for (const regex of patterns) {
     const match = text.match(regex);
@@ -129,7 +129,8 @@ function stableId(prefix: string, seed: string): string {
   return `${prefix}_${hash}`;
 }
 
-function extractFirstUrl(candidates: unknown[]): string | undefined {
+function extractFirstUrl(candidates: unknown[], depth = 0): string | undefined {
+  if (depth > 4) return undefined;
   for (const c of candidates) {
     if (typeof c === "string") {
       const clean = sanitizeHttpUrl(c);
@@ -141,24 +142,25 @@ function extractFirstUrl(candidates: unknown[]): string | undefined {
         if (clean) return clean;
       } else if (first && typeof first === "object") {
         const rec = toRecord(first);
-        const nested = extractFirstUrl([
-          rec.url,
-          rec.src,
-          rec.url_list,
-          rec.image_url,
-        ]);
+        const nested = extractFirstUrl(
+          [rec.url, rec.src, rec.url_list, rec.image_url],
+          depth + 1
+        );
         if (nested) return nested;
       }
     } else if (c && typeof c === "object") {
       const rec = toRecord(c);
-      const nested = extractFirstUrl([
-        rec.url,
-        rec.src,
-        rec.url_list,
-        rec.thumb_url_list,
-        rec.play_addr,
-        rec.download_addr,
-      ]);
+      const nested = extractFirstUrl(
+        [
+          rec.url,
+          rec.src,
+          rec.url_list,
+          rec.thumb_url_list,
+          rec.play_addr,
+          rec.download_addr,
+        ],
+        depth + 1
+      );
       if (nested) return nested;
     }
   }
@@ -175,20 +177,16 @@ function extractArrayFromPayload(
     const val = rec[key];
     if (Array.isArray(val)) return val;
   }
-  if (rec.data && typeof rec.data === "object") {
-    if (Array.isArray(rec.data)) return rec.data;
-    const dataRec = toRecord(rec.data);
-    for (const key of candidateKeys) {
-      const val = dataRec[key];
-      if (Array.isArray(val)) return val;
-    }
-  }
-  if (rec.body && typeof rec.body === "object") {
-    if (Array.isArray(rec.body)) return rec.body;
-    const bodyRec = toRecord(rec.body);
-    for (const key of candidateKeys) {
-      const val = bodyRec[key];
-      if (Array.isArray(val)) return val;
+  for (const wrapperKey of ["data", "body", "result"] as const) {
+    const wrapped = rec[wrapperKey];
+    if (wrapped && typeof wrapped === "object") {
+      if (Array.isArray(wrapped)) return wrapped;
+      const wrappedRec = toRecord(wrapped);
+      for (const key of candidateKeys) {
+        const val = wrappedRec[key];
+        if (Array.isArray(val)) return val;
+      }
+      if (Array.isArray(wrappedRec.data)) return wrappedRec.data;
     }
   }
   return [];
@@ -351,7 +349,12 @@ export function normalizeAmazonPayload(
   raw: unknown,
   ctx: NormalizerContext
 ): NormalizedListing[] {
-  const rec = toRecord(raw);
+  const rawRec = toRecord(raw);
+  const rec = Array.isArray(rawRec.tasks)
+    ? rawRec
+    : Array.isArray(toRecord(rawRec.data).tasks)
+      ? toRecord(rawRec.data)
+      : rawRec;
   let items: unknown[] = [];
 
   // DataForSEO standard nested structure: tasks[0].result[0].items
@@ -899,6 +902,7 @@ export function buildEvidenceItems(params: {
   redditDiscussions: RedditDiscussion[];
   providerMap: Record<SourcePlatform, { provider: string; endpoint: string }>;
   region: string;
+  redditFreshness?: FreshnessState;
 }): EvidenceItem[] {
   const evidence: EvidenceItem[] = [];
 
@@ -943,7 +947,7 @@ export function buildEvidenceItems(params: {
       capturedAt: disc.capturedAt,
       observedAt: disc.createdAt,
       runId: disc.runId,
-      freshness: "live",
+      freshness: params.redditFreshness ?? "live",
     });
   }
 

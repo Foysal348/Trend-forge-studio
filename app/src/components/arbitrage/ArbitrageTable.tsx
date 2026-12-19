@@ -302,8 +302,10 @@ export function ArbitrageTable({
                                 marginTop: 4,
                               }}
                             >
-                              {row.retailListing.soldCountLabel} (
-                              {row.retailListing.soldWindowNote})
+                              {row.retailListing.soldCountLabel}
+                              {row.retailListing.soldWindowNote
+                                ? ` (${row.retailListing.soldWindowNote})`
+                                : ""}
                             </div>
                           )}
                         </td>
@@ -423,17 +425,17 @@ export function ArbitrageTable({
                                 </p>
 
                                 <div className="tf-row" style={{ gap: 6 }}>
-                                  {row.matchedFields.map((field) => (
+                                  {(row.matchedFields ?? []).map((field, fIdx) => (
                                     <span
-                                      key={`m-${field}`}
+                                      key={`m-${fIdx}-${field}`}
                                       className="tf-badge tf-badge--emerald"
                                     >
                                       ✓ {field}
                                     </span>
                                   ))}
-                                  {row.mismatchedFields.map((field) => (
+                                  {(row.mismatchedFields ?? []).map((field, fIdx) => (
                                     <span
-                                      key={`x-${field}`}
+                                      key={`x-${fIdx}-${field}`}
                                       className="tf-badge tf-badge--rose"
                                     >
                                       ✕ {field}

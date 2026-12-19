@@ -137,36 +137,58 @@ export function sanitizeHttpUrl(url?: string | null): string | undefined {
   }
 }
 
-export function parsePriceAmount(raw: unknown): {
+function parseNumericString(raw: string): number {
+  const cleaned = raw.replace(/,/g, "");
+  const match = cleaned.match(/-?\d+(?:\.\d+)?/);
+  if (!match) return 0;
+  const parsed = Number.parseFloat(match[0]);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function parsePriceAmount(
+  raw: unknown,
+  depth = 0
+): {
   amount: number;
   currency: string;
 } {
+  if (depth > 5) {
+    return { amount: 0, currency: "USD" };
+  }
   if (typeof raw === "number" && Number.isFinite(raw)) {
     return { amount: raw, currency: "USD" };
   }
   if (typeof raw === "string") {
-    const cleaned = raw.replace(/[^0-9.-]/g, "");
-    const parsed = Number.parseFloat(cleaned);
     return {
-      amount: Number.isFinite(parsed) ? parsed : 0,
+      amount: parseNumericString(raw),
       currency: "USD",
     };
   }
-  if (raw && typeof raw === "object") {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const obj = raw as Record<string, unknown>;
-    const currency =
+    const outerCurrency =
       typeof obj.currency === "string" && obj.currency.trim()
         ? obj.currency.trim().toUpperCase()
-        : "USD";
+        : undefined;
     const candidate = obj.value ?? obj.amount ?? obj.usd ?? obj.price;
     if (typeof candidate === "number" && Number.isFinite(candidate)) {
-      return { amount: candidate, currency };
+      return { amount: candidate, currency: outerCurrency ?? "USD" };
     }
     if (typeof candidate === "string") {
-      const parsed = Number.parseFloat(candidate.replace(/[^0-9.-]/g, ""));
       return {
-        amount: Number.isFinite(parsed) ? parsed : 0,
-        currency,
+        amount: parseNumericString(candidate),
+        currency: outerCurrency ?? "USD",
+      };
+    }
+    if (candidate && typeof candidate === "object") {
+      const nested = parsePriceAmount(candidate, depth + 1);
+      const innerCurrency =
+        typeof (candidate as Record<string, unknown>).currency === "string"
+          ? nested.currency
+          : undefined;
+      return {
+        amount: Number.isFinite(nested.amount) ? nested.amount : 0,
+        currency: innerCurrency ?? outerCurrency ?? "USD",
       };
     }
   }
@@ -221,6 +243,52 @@ function getAuthHeaders(apiKey: string): Record<string, string> {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
   };
+}
+
+function redactSecrets(text?: string | null): string | undefined {
+  if (!text) return undefined;
+  let safe = text.replace(/Bearer\s+[A-Za-z0-9._\-+/=]+/gi, "Bearer [REDACTED]");
+  const apiKey = getMonidApiKey();
+  if (apiKey && safe.includes(apiKey)) {
+    safe = safe.split(apiKey).join("[REDACTED]");
+  }
+  return safe;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function parseJsonResponse(res: Response): Promise<{
+  okJson: boolean;
+  raw: Record<string, unknown>;
+}> {
+  try {
+    const text = await res.text();
+    if (!text.trim()) {
+      return { okJson: false, raw: {} };
+    }
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { okJson: true, raw: parsed as Record<string, unknown> };
+    }
+    return { okJson: true, raw: { data: parsed } };
+  } catch {
+    return { okJson: false, raw: {} };
+  }
 }
 
 function toRecord(val: unknown): Record<string, unknown> {
@@ -283,18 +351,25 @@ export async function discoverEndpoints(
   }
 
   try {
-    const res = await fetch(`${MONID_BASE_URL}/v1/discover`, {
-      method: "POST",
-      headers: getAuthHeaders(apiKey),
-      body: JSON.stringify({ query }),
-      cache: "no-store",
-    });
+    const res = await fetchWithTimeout(
+      `${MONID_BASE_URL}/v1/discover`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(apiKey),
+        body: JSON.stringify({ query }),
+        cache: "no-store",
+      },
+      15_000
+    );
 
     if (!res.ok) {
       return [];
     }
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const { okJson, raw: json } = await parseJsonResponse(res);
+    if (!okJson) {
+      return [];
+    }
     const list = Array.isArray(json.results)
       ? json.results
       : Array.isArray(json.endpoints)
@@ -368,18 +443,25 @@ export async function inspectEndpoint(
   }
 
   try {
-    const res = await fetch(`${MONID_BASE_URL}/v1/inspect`, {
-      method: "POST",
-      headers: getAuthHeaders(apiKey),
-      body: JSON.stringify({ provider, endpoint }),
-      cache: "no-store",
-    });
+    const res = await fetchWithTimeout(
+      `${MONID_BASE_URL}/v1/inspect`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(apiKey),
+        body: JSON.stringify({ provider, endpoint }),
+        cache: "no-store",
+      },
+      15_000
+    );
 
     if (!res.ok) {
       return fallbackItem;
     }
 
-    const raw = toRecord(await res.json());
+    const { okJson, raw } = await parseJsonResponse(res);
+    if (!okJson) {
+      return fallbackItem;
+    }
     const data = toRecord(raw.data ?? raw);
 
     // Verified live fact: inspect returns schema in `input.queryParams` / `input.body`
@@ -529,17 +611,27 @@ function extractActualCost(
 }
 
 function extractErrorMessage(raw: Record<string, unknown>): string | undefined {
-  if (typeof raw.error === "string" && raw.error.trim()) return raw.error;
+  if (typeof raw.error === "string" && raw.error.trim()) {
+    return redactSecrets(raw.error);
+  }
   const errObj = toRecord(raw.error);
   if (typeof errObj.message === "string" && errObj.message.trim()) {
-    return errObj.message;
+    return redactSecrets(errObj.message);
   }
-  if (typeof raw.message === "string" && raw.message.trim()) return raw.message;
+  if (typeof raw.message === "string" && raw.message.trim()) {
+    return redactSecrets(raw.message);
+  }
   const providerResp = toRecord(raw.providerResponse);
   const providerBody = toRecord(providerResp.body);
-  if (typeof providerBody.error === "string") return providerBody.error;
-  if (typeof providerBody.message === "string") return providerBody.message;
-  if (typeof providerResp.error === "string") return providerResp.error;
+  if (typeof providerBody.error === "string") {
+    return redactSecrets(providerBody.error);
+  }
+  if (typeof providerBody.message === "string") {
+    return redactSecrets(providerBody.message);
+  }
+  if (typeof providerResp.error === "string") {
+    return redactSecrets(providerResp.error);
+  }
   return undefined;
 }
 
@@ -639,19 +731,20 @@ export async function pollRun(
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `${MONID_BASE_URL}/v1/runs/${encodeURIComponent(runId)}`,
         {
           method: "GET",
           headers: getAuthHeaders(apiKey),
           cache: "no-store",
-        }
+        },
+        20_000
       );
 
-      const raw = toRecord(await res.json().catch(() => ({})));
+      const { okJson, raw } = await parseJsonResponse(res);
       const providerHttpStatus = extractProviderHttpStatus(raw);
       const { status, recognized } = mapLifecycleStatus(
-        raw.status,
+        okJson ? raw.status : undefined,
         providerHttpStatus
       );
       const requestId =
@@ -841,7 +934,9 @@ export async function pollRun(
       delayMs = Math.min(maxDelayMs, Math.round(delayMs * 1.5));
     } catch (err) {
       const errMsg =
-        err instanceof Error ? err.message : "Network error polling Monid run";
+        redactSecrets(
+          err instanceof Error ? err.message : "Network error polling Monid run"
+        ) ?? "Network error polling Monid run";
       if (attempt === maxAttempts - 1) {
         await updateRunRecord(runId, {
           status: "FAILED",
@@ -942,7 +1037,7 @@ export async function runMonidEndpoint(
   // 2. Budget cap pre-check
   if (
     typeof options.maxCostUsd === "number" &&
-    estimatedCostUsd > options.maxCostUsd
+    estimatedCostUsd > options.maxCostUsd + 1e-9
   ) {
     return {
       ok: false,
@@ -1025,7 +1120,7 @@ export async function runMonidEndpoint(
     });
     clearTimeout(timer);
 
-    const raw = toRecord(await res.json().catch(() => ({})));
+    const { okJson, raw } = await parseJsonResponse(res);
     const runId =
       typeof raw.runId === "string" && raw.runId.trim()
         ? raw.runId.trim()
@@ -1036,11 +1131,19 @@ export async function runMonidEndpoint(
       typeof raw.requestId === "string" ? raw.requestId : undefined;
     const providerHttpStatus = extractProviderHttpStatus(raw);
 
-    // Handle HTTP 402 or MAX_COST_EXCEEDED
+    // Handle HTTP 402, MAX_COST_EXCEEDED, INSUFFICIENT_BALANCE, or BLOCKED
     const errCode = String(
       raw.code ?? toRecord(raw.error).code ?? ""
     ).toUpperCase();
-    if (res.status === 402 || errCode === "MAX_COST_EXCEEDED") {
+    const rawStatusUpper = String(raw.status ?? "").toUpperCase();
+    if (
+      res.status === 402 ||
+      errCode === "MAX_COST_EXCEEDED" ||
+      errCode === "INSUFFICIENT_BALANCE" ||
+      errCode === "BLOCKED" ||
+      rawStatusUpper === "BLOCKED" ||
+      rawStatusUpper === "MAX_COST_EXCEEDED"
+    ) {
       const errMsg =
         extractErrorMessage(raw) ??
         "Monid blocked execution due to insufficient balance or maxCost cap.";
@@ -1165,14 +1268,106 @@ export async function runMonidEndpoint(
       };
     }
 
+    // Non-JSON 2xx response must not be misclassified as a successful billed run
+    if (!okJson) {
+      const errMsg = `Monid returned a non-JSON response (HTTP ${res.status})`;
+      await persistRunRecord({
+        runId,
+        source: options.source,
+        provider: options.provider,
+        endpoint: options.endpoint,
+        status: "FAILED",
+        estimatedCostUsd,
+        actualCostUsd: 0,
+        billingModel,
+        currency: "USD",
+        createdAt: capturedAt,
+        updatedAt: new Date().toISOString(),
+        providerHttpStatus,
+        requestId,
+        errorMessage: errMsg,
+      });
+      return {
+        ok: false,
+        data: null,
+        raw,
+        receipt: {
+          id: `rcpt_${randomUUID().slice(0, 8)}`,
+          runId,
+          requestId,
+          source: options.source,
+          provider: options.provider,
+          endpoint: options.endpoint,
+          status: "FAILED",
+          providerHttpStatus,
+          estimatedCostUsd,
+          actualCostUsd: 0,
+          billingModel,
+          currency: "USD",
+          elapsedMs: Date.now() - startedAt,
+          itemCount: 0,
+          cached: false,
+          capturedAt: new Date().toISOString(),
+          errorMessage: errMsg,
+          zeroBilledOnError: true,
+        },
+      };
+    }
+
     // Sync 200 path: check BOTH lifecycle status AND providerResponse.httpStatus
-    const { status } = mapLifecycleStatus(
+    const { status, recognized } = mapLifecycleStatus(
       raw.status ?? "COMPLETED",
       providerHttpStatus
     );
 
-    // If sync response actually returned CREATED/RUNNING, persist & poll
+    // If sync response actually returned CREATED/RUNNING, persist & poll (only when server returned a real runId)
     if (status === "CREATED" || status === "RUNNING") {
+      if (runId === localRunId) {
+        const errMsg = recognized
+          ? `Monid returned ${status} without a pollable runId`
+          : `Unrecognized Monid run status: ${String(raw.status ?? "unknown")}`;
+        await persistRunRecord({
+          runId,
+          source: options.source,
+          provider: options.provider,
+          endpoint: options.endpoint,
+          status: "FAILED",
+          estimatedCostUsd,
+          actualCostUsd: 0,
+          billingModel,
+          currency: "USD",
+          createdAt: capturedAt,
+          updatedAt: new Date().toISOString(),
+          providerHttpStatus,
+          requestId,
+          errorMessage: errMsg,
+        });
+        return {
+          ok: false,
+          data: null,
+          raw,
+          receipt: {
+            id: `rcpt_${randomUUID().slice(0, 8)}`,
+            runId,
+            requestId,
+            source: options.source,
+            provider: options.provider,
+            endpoint: options.endpoint,
+            status: "FAILED",
+            providerHttpStatus,
+            estimatedCostUsd,
+            actualCostUsd: 0,
+            billingModel,
+            currency: "USD",
+            elapsedMs: Date.now() - startedAt,
+            itemCount: 0,
+            cached: false,
+            capturedAt: new Date().toISOString(),
+            errorMessage: errMsg,
+            zeroBilledOnError: true,
+          },
+        };
+      }
       await persistRunRecord({
         runId,
         source: options.source,
@@ -1297,9 +1492,11 @@ export async function runMonidEndpoint(
     const status: MonidRunStatus = isAbort ? "TIMEOUT" : "FAILED";
     const errMsg = isAbort
       ? `Request timed out after ${Math.round(timeoutMs / 1000)}s`
-      : err instanceof Error
-        ? err.message
-        : "Unexpected error calling Monid";
+      : redactSecrets(
+          err instanceof Error
+            ? err.message
+            : "Unexpected error calling Monid"
+        ) ?? "Unexpected error calling Monid";
 
     return {
       ok: false,
@@ -1342,14 +1539,18 @@ export async function getWalletBalance(): Promise<WalletBalance> {
   }
 
   try {
-    const res = await fetch(`${MONID_BASE_URL}/v1/wallet/balance`, {
-      method: "GET",
-      headers: getAuthHeaders(apiKey),
-      cache: "no-store",
-    });
+    const res = await fetchWithTimeout(
+      `${MONID_BASE_URL}/v1/wallet/balance`,
+      {
+        method: "GET",
+        headers: getAuthHeaders(apiKey),
+        cache: "no-store",
+      },
+      15_000
+    );
 
-    const raw = toRecord(await res.json().catch(() => ({})));
-    if (!res.ok) {
+    const { okJson, raw } = await parseJsonResponse(res);
+    if (!res.ok || !okJson) {
       return {
         balanceUsd: null,
         currency: "USD",
@@ -1386,9 +1587,11 @@ export async function getWalletBalance(): Promise<WalletBalance> {
       checkedAt,
       lowBalance: false,
       error:
-        err instanceof Error
-          ? err.message
-          : "Network error fetching wallet balance",
+        redactSecrets(
+          err instanceof Error
+            ? err.message
+            : "Network error fetching wallet balance"
+        ) ?? "Network error fetching wallet balance",
     };
   }
 }

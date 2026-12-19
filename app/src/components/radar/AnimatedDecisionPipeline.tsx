@@ -95,9 +95,14 @@ export function AnimatedDecisionPipeline({
             >
               <button
                 type="button"
+                aria-expanded={isOpen}
                 onClick={() => setExpandedId(isOpen ? null : step.id)}
                 style={{
                   width: "100%",
+                  background: "transparent",
+                  border: "none",
+                  padding: 0,
+                  cursor: "pointer",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
@@ -150,32 +155,46 @@ export function AnimatedDecisionPipeline({
                 )}
               </button>
 
-              {isOpen && receipt ? (
-                <div
-                  className="tf-num"
-                  style={{
-                    marginTop: "8px",
-                    paddingTop: "8px",
-                    borderTop: "1px solid rgba(255,255,255,0.07)",
-                    fontSize: "0.72rem",
-                    color: "#cbd5e1",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "3px",
-                  }}
-                >
-                  <div>Run ID: {receipt.runId}</div>
-                  <div>
-                    Provider HTTP: {receipt.providerHttpStatus ?? "—"} ·{" "}
-                    {receipt.elapsedMs}ms
+              {isOpen ? (
+                receipt ? (
+                  <div
+                    className="tf-num"
+                    style={{
+                      marginTop: "8px",
+                      paddingTop: "8px",
+                      borderTop: "1px solid rgba(255,255,255,0.07)",
+                      fontSize: "0.72rem",
+                      color: "#cbd5e1",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "3px",
+                    }}
+                  >
+                    <div>Run ID: {receipt.runId}</div>
+                    <div>
+                      Provider HTTP: {receipt.providerHttpStatus ?? "—"} ·{" "}
+                      {receipt.elapsedMs}ms
+                    </div>
+                    <div>
+                      Est ${receipt.estimatedCostUsd.toFixed(4)} → Actual{" "}
+                      <strong style={{ color: "#34d399" }}>
+                        ${receipt.actualCostUsd.toFixed(4)}
+                      </strong>
+                    </div>
                   </div>
-                  <div>
-                    Est ${receipt.estimatedCostUsd.toFixed(4)} → Actual{" "}
-                    <strong style={{ color: "#34d399" }}>
-                      ${receipt.actualCostUsd.toFixed(4)}
-                    </strong>
+                ) : (
+                  <div
+                    style={{
+                      marginTop: "8px",
+                      paddingTop: "8px",
+                      borderTop: "1px solid rgba(255,255,255,0.07)",
+                      fontSize: "0.72rem",
+                      color: "#94a3b8",
+                    }}
+                  >
+                    Waiting for Monid settlement receipt…
                   </div>
-                </div>
+                )
               ) : null}
             </div>
           );

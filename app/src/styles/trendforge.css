@@ -24,7 +24,7 @@
   --tf-text-secondary: #cbd5e1;
   --tf-text-muted: #94a3b8;
   --tf-muted: #94a3b8;
-  --tf-text-dim: #64748b;
+  --tf-text-dim: #8294ad;
 
   /* Accent Palette */
   --tf-ember: #ff6b2c;
@@ -921,6 +921,7 @@ body,
 .tf-table-wrap {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--tf-border);
   border-radius: var(--tf-radius-md);
   background: rgba(9, 11, 16, 0.45);
@@ -1290,8 +1291,17 @@ body,
   .tf-shell {
     padding: 14px 14px 48px;
   }
-  .tf-header-inner {
+  .tf-header-wrap {
     padding: 10px 14px;
+    gap: 8px;
+  }
+  .tf-header-inner {
+    padding: 0;
+  }
+  .tf-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .tf-grid-2,
   .tf-grid-3,
@@ -1314,7 +1324,10 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .tf-skeleton::after,
   .tf-pulse-dot,
-  .tf-spinner {
+  .tf-spinner,
+  .circuit-dash,
+  .energy-beam,
+  .tf-spin {
     animation: none;
   }
   .tf-card--interactive:hover,

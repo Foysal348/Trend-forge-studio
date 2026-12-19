@@ -205,7 +205,7 @@ export function CostReceipt({
             </strong>{" "}
             <span style={{ color: "var(--tf-muted, #94a3b8)" }}>
               (Est. {formatPennyUsd(totalEstimatedUsd)} / Cap $
-              {maxCostUsd.toFixed(2)})
+              {Number.isFinite(maxCostUsd) ? maxCostUsd.toFixed(2) : "0.00"})
             </span>
           </span>
 
@@ -308,13 +308,13 @@ export function CostReceipt({
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))",
                   gap: "8px",
                 }}
               >
-                {preflight.map((item) => (
+                {preflight.map((item, idx) => (
                   <div
-                    key={`${item.provider}-${item.endpoint}`}
+                    key={`${item.source}-${item.provider}-${item.endpoint}-${idx}`}
                     style={{
                       padding: "8px 10px",
                       borderRadius: "8px",
@@ -425,7 +425,7 @@ export function CostReceipt({
             <div
               style={{ display: "flex", flexDirection: "column", gap: "8px" }}
             >
-              {receipts.map((receipt) => {
+              {receipts.map((receipt, idx) => {
                 const statusStyle = getRunStatusStyle(receipt.status);
                 const isErrorStatus =
                   receipt.status === "FAILED" ||
@@ -438,7 +438,7 @@ export function CostReceipt({
 
                 return (
                   <div
-                    key={receipt.id}
+                    key={`${receipt.id || receipt.runId}-${idx}`}
                     className="tf-receipt-row"
                     style={{
                       padding: "12px",

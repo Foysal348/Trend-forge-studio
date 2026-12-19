@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
 
     const requestedSources: PreflightSource[] =
       Array.isArray(body.sources) && body.sources.length > 0
-        ? body.sources
+        ? Array.from(new Set(body.sources))
         : body.includeMedia
           ? [...DEFAULT_DATA_SOURCES, ...MEDIA_SOURCES]
           : DEFAULT_DATA_SOURCES;

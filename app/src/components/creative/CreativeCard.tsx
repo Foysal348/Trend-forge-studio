@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type {
   CreativeModality,
   CreativePack,
@@ -46,7 +46,7 @@ const ESTIMATED_COSTS: Record<
 
 function isSafeMediaUrl(url?: string): boolean {
   if (!url) return false;
-  if (url.startsWith("/")) return true;
+  if (url.startsWith("/") && !url.startsWith("//")) return true;
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
@@ -126,19 +126,30 @@ export function CreativeCard({
   const [pendingPaidModalities, setPendingPaidModalities] = useState<
     CreativeModality[] | null
   >(null);
+  const cancelModalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const passedGate = marginPct !== null && marginPct > 0;
   const negativeGate = marginPct !== null && marginPct <= 0;
 
   useEffect(() => {
     if (!pendingPaidModalities) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    cancelModalBtnRef.current?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setPendingPaidModalities(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [pendingPaidModalities]);
 
   const handleCopy = async (key: string, text: string) => {
@@ -452,8 +463,8 @@ export function CreativeCard({
               color: "var(--tf-muted, #94a3b8)",
             }}
           >
-            SKU: <strong style={{ color: "var(--tf-text, #f1f5f9)" }}>{skuTitle}</strong>{" "}
-            · Niche: {niche}
+            SKU: <strong style={{ color: "var(--tf-text, #f1f5f9)" }}>{skuTitle || "Untitled SKU"}</strong>
+            {niche ? ` · Niche: ${niche}` : ""}
           </p>
         </div>
 
@@ -748,7 +759,7 @@ export function CreativeCard({
               <div
                 style={{ display: "flex", flexDirection: "column", gap: "6px" }}
               >
-                {pack.brief.hooks.map((hook, idx) => {
+                {(pack.brief.hooks ?? []).map((hook, idx) => {
                   const key = `hook-${idx}`;
                   return (
                     <div
@@ -899,7 +910,7 @@ export function CreativeCard({
                     color: "var(--tf-text, #f1f5f9)",
                   }}
                 >
-                  {pack.brief.allowedClaims.map((claim, idx) => (
+                  {(pack.brief.allowedClaims ?? []).map((claim, idx) => (
                     <li key={`allow-${idx}`}>{claim}</li>
                   ))}
                 </ul>
@@ -932,7 +943,7 @@ export function CreativeCard({
                     color: "var(--tf-text, #f1f5f9)",
                   }}
                 >
-                  {pack.brief.claimsToAvoid.map((claim, idx) => (
+                  {(pack.brief.claimsToAvoid ?? []).map((claim, idx) => (
                     <li key={`avoid-${idx}`}>{claim}</li>
                   ))}
                 </ul>
@@ -1135,6 +1146,7 @@ export function CreativeCard({
               }}
             >
               <button
+                ref={cancelModalBtnRef}
                 type="button"
                 onClick={() => setPendingPaidModalities(null)}
                 style={{

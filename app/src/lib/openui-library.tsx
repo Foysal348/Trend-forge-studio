@@ -230,23 +230,40 @@ export function buildGroundedOpenUILang(params: {
   topPainPoints: string[];
   topSourceUrl?: string;
 }): string {
-  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ");
+  const esc = (s: string | undefined | null) =>
+    String(s ?? "")
+      .replace(/[\u0000-\u001f\u007f]+/g, " ")
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"')
+      .replace(/'/g, "\u2019")
+      .trim();
+  const safeHeat = Number.isFinite(params.heatScore) ? Math.round(params.heatScore) : 0;
+  const safeCost = Number.isFinite(params.totalActualCostUsd)
+    ? params.totalActualCostUsd
+    : 0;
   const marginStr =
-    params.marginPct !== null ? `${params.marginPct.toFixed(1)}%` : "Unknown";
+    params.marginPct !== null && Number.isFinite(params.marginPct)
+      ? `${params.marginPct.toFixed(1)}%`
+      : "Unknown";
   const downsideStr =
-    params.downsideProfit !== null
+    params.downsideProfit !== null && Number.isFinite(params.downsideProfit)
       ? `$${params.downsideProfit.toFixed(2)}/unit`
       : "Unknown";
-  const pain1 = params.topPainPoints[0] || "Verify buyer complaints from live Reddit threads before ordering inventory.";
-  const pain2 = params.topPainPoints[1] || "Check pack-size and wattage equivalence between retail and 1688 listings.";
-  const urlArg = params.topSourceUrl ? `, "${esc(params.topSourceUrl)}"` : "";
+  const pain1 =
+    params.topPainPoints?.[0] ||
+    "Verify buyer complaints from live Reddit threads before ordering inventory.";
+  const pain2 =
+    params.topPainPoints?.[1] ||
+    "Check pack-size and wattage equivalence between retail and 1688 listings.";
+  const validatedSourceUrl = safeUrl(params.topSourceUrl);
+  const urlArg = validatedSourceUrl ? `, "${esc(validatedSourceUrl)}"` : "";
 
   return [
     `root = StrategistBoard("${esc(params.niche)} — Live OpenUI Decision Screen", "Rendered via @openuidev/react-lang from verified Monid scan data", [banner, m1, m2, m3, i1, i2])`,
-    `banner = DecisionBanner("${esc(params.verdict)}", "Heat Score ${params.heatScore}/100 · ${params.confirmedCount} Confirmed Matches", "Isolated ${params.needsReviewCount} mismatched or incomplete listings into Needs Review. Total live Monid data spend: $${params.totalActualCostUsd.toFixed(4)}.", "Grounded in live Monid receipts")`,
+    `banner = DecisionBanner("${esc(params.verdict)}", "Heat Score ${safeHeat}/100 · ${params.confirmedCount} Confirmed Matches", "Isolated ${params.needsReviewCount} mismatched or incomplete listings into Needs Review. Total live Monid data spend: $${safeCost.toFixed(4)}.", "Grounded in live Monid receipts")`,
     `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "Deterministic 0-LLM landed cost", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
-    `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-15% price, +25% CPA, +2% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
-    `m3 = MetricTile("Monid Settled Spend", "$${params.totalActualCostUsd.toFixed(4)}", "Actual billed across live providers", "accent")`,
+    `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-10% price, +35% CPA, +4% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
+    `m3 = MetricTile("Monid Settled Spend", "$${safeCost.toFixed(4)}", "Actual billed across live providers", "accent")`,
     `i1 = InsightBullet("Buyer Pain Signal", "${esc(pain1)}"${urlArg})`,
     `i2 = InsightBullet("Sourcing Guard", "${esc(pain2)}")`,
   ].join("\n");

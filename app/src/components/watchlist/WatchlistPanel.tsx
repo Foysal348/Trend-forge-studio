@@ -18,7 +18,7 @@ export interface WatchlistPanelProps {
 
 function isSafeImageUrl(url?: string): boolean {
   if (!url) return false;
-  if (url.startsWith("/")) return true;
+  if (url.startsWith("/") && !url.startsWith("//")) return true;
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
@@ -474,14 +474,15 @@ export function WatchlistPanel({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))",
             gap: "14px",
           }}
         >
           {items.map((item) => {
+            const snapshots = item.snapshots ?? [];
             const latest =
-              item.snapshots.length > 0
-                ? item.snapshots[item.snapshots.length - 1]
+              snapshots.length > 0
+                ? snapshots[snapshots.length - 1]
                 : null;
             const freshness = getFreshnessStyle(
               latest ? latest.freshness : "unavailable"
@@ -638,8 +639,8 @@ export function WatchlistPanel({
                         <span>Niche: {item.niche}</span>
                         <span>•</span>
                         <span>
-                          {item.snapshots.length}{" "}
-                          {item.snapshots.length === 1
+                          {snapshots.length}{" "}
+                          {snapshots.length === 1
                             ? "snapshot"
                             : "snapshots"}
                         </span>
@@ -651,7 +652,7 @@ export function WatchlistPanel({
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(72px, 1fr))",
                       gap: "8px",
                       marginTop: "14px",
                       padding: "10px",

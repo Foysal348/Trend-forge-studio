@@ -96,25 +96,46 @@ const DEFAULT_MARGIN_INPUT: MarginInput = {
   },
 };
 
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of items) {
+    if (item && item.id) {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
 function mergeScanWaves(
   fastWave: NicheScanResult,
   amazonWave: NicheScanResult
 ): NicheScanResult {
-  const listings = [...fastWave.listings, ...amazonWave.listings];
-  const receipts = [...fastWave.receipts, ...amazonWave.receipts];
-  const evidence = [...fastWave.evidence, ...amazonWave.evidence];
-  const arbitrageRows = [...fastWave.arbitrageRows, ...amazonWave.arbitrageRows].sort(
-    (a, b) => (b.grossSpreadPct ?? -999) - (a.grossSpreadPct ?? -999)
-  );
-  const needsReviewRows = [
+  const listings = dedupeById([...fastWave.listings, ...amazonWave.listings]);
+  const receipts = dedupeById([...fastWave.receipts, ...amazonWave.receipts]);
+  const evidence = dedupeById([...fastWave.evidence, ...amazonWave.evidence]);
+  const arbitrageRows = dedupeById([
+    ...fastWave.arbitrageRows,
+    ...amazonWave.arbitrageRows,
+  ]).sort((a, b) => (b.grossSpreadPct ?? -999) - (a.grossSpreadPct ?? -999));
+  const needsReviewRows = dedupeById([
     ...fastWave.needsReviewRows,
     ...amazonWave.needsReviewRows,
-  ];
+  ]);
   const totalEstimatedCostUsd = Number(
-    (fastWave.totalEstimatedCostUsd + amazonWave.totalEstimatedCostUsd).toFixed(6)
+    receipts
+      .reduce(
+        (sum, r) => sum + (Number.isFinite(r.estimatedCostUsd) ? r.estimatedCostUsd : 0),
+        0
+      )
+      .toFixed(6)
   );
   const totalActualCostUsd = Number(
-    (fastWave.totalActualCostUsd + amazonWave.totalActualCostUsd).toFixed(6)
+    receipts
+      .reduce(
+        (sum, r) => sum + (Number.isFinite(r.actualCostUsd) ? r.actualCostUsd : 0),
+        0
+      )
+      .toFixed(6)
   );
 
   // Re-blend heat score slightly higher if Amazon confirmed strong demand
@@ -186,7 +207,6 @@ export default function TrendForgeWorkspace() {
   const [wallet, setWallet] = useState<WalletBalance | null>(null);
 
   const [isScanning, setIsScanning] = useState(false);
-  const [scanStartMs, setScanStartMs] = useState<number>(0);
   const [scanElapsedMs, setScanElapsedMs] = useState<number>(0);
   const [steps, setSteps] = useState<RunStepProgress[]>([]);
 
@@ -208,10 +228,27 @@ export default function TrendForgeWorkspace() {
   const [toast, setToast] = useState<string | null>(null);
 
   const scanAbortRef = useRef<AbortController | null>(null);
+  const userSelectedSkuRef = useRef<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3500);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+      toastTimerRef.current = null;
+    }, 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      scanAbortRef.current?.abort();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const loadWallet = useCallback(async () => {
@@ -267,11 +304,11 @@ export default function TrendForgeWorkspace() {
     void runPreflight();
   }, [loadWallet, loadWatchlist, runPreflight]);
 
-  // All receipts across scan + creative pack
+  // All receipts across scan + creative pack (deduplicated by id)
   const allReceipts: MonidReceipt[] = useMemo(() => {
     const base = scan?.receipts ?? [];
     const creative = creativePack?.receipts ?? [];
-    return [...base, ...creative];
+    return dedupeById([...base, ...creative]);
   }, [scan, creativePack]);
 
   const totalSpentUsd = useMemo(
@@ -291,13 +328,14 @@ export default function TrendForgeWorkspace() {
       scanAbortRef.current?.abort();
       const controller = new AbortController();
       scanAbortRef.current = controller;
+      userSelectedSkuRef.current = false;
 
       setNiche(query);
       setHostError(null);
       setIsScanning(true);
+      setCreativePack(null);
       setActiveTab("radar");
       const started = Date.now();
-      setScanStartMs(started);
       setScanElapsedMs(0);
 
       setSteps([
@@ -381,13 +419,14 @@ export default function TrendForgeWorkspace() {
 
         // Wave 1 resolves in ~4-8s (or instant if cached)
         const fastResult = await fastPromise;
+        if (scanAbortRef.current !== controller) return;
         setScan(fastResult);
         setScanElapsedMs(Date.now() - started);
 
-        // Pre-select best matched SKU if available
+        // Pre-select best matched SKU if available and user has not manually chosen one
         const firstMatch =
           fastResult.arbitrageRows[0] ?? fastResult.needsReviewRows[0] ?? null;
-        if (firstMatch) {
+        if (firstMatch && !userSelectedSkuRef.current) {
           setSelectedSku(firstMatch);
           setMarginInput((prev) => ({
             ...prev,
@@ -397,6 +436,14 @@ export default function TrendForgeWorkspace() {
             supplierUnitCostUsd:
               firstMatch.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
             moq: firstMatch.moq ?? prev.moq,
+            origins: {
+              ...prev.origins,
+              sellingPriceUsd:
+                firstMatch.retailUnitPriceUsd !== null ? "observed" : "user_assumption",
+              supplierUnitCostUsd:
+                firstMatch.wholesaleUnitPriceUsd !== null ? "observed" : "user_assumption",
+              moq: firstMatch.moq !== null ? "observed" : "user_assumption",
+            },
           }));
         }
 
@@ -429,13 +476,14 @@ export default function TrendForgeWorkspace() {
         // Wave 2 (Amazon) resolves and merges seamlessly
         try {
           const amazonResult = await amazonPromise;
+          if (scanAbortRef.current !== controller) return;
           const merged = mergeScanWaves(fastResult, amazonResult);
           setScan(merged);
           setScanElapsedMs(Date.now() - started);
 
           const bestMerged =
             merged.arbitrageRows[0] ?? merged.needsReviewRows[0] ?? null;
-          if (bestMerged) {
+          if (bestMerged && !userSelectedSkuRef.current) {
             setSelectedSku(bestMerged);
             setMarginInput((prev) => ({
               ...prev,
@@ -446,6 +494,14 @@ export default function TrendForgeWorkspace() {
               supplierUnitCostUsd:
                 bestMerged.wholesaleUnitPriceUsd ?? prev.supplierUnitCostUsd,
               moq: bestMerged.moq ?? prev.moq,
+              origins: {
+                ...prev.origins,
+                sellingPriceUsd:
+                  bestMerged.retailUnitPriceUsd !== null ? "observed" : "user_assumption",
+                supplierUnitCostUsd:
+                  bestMerged.wholesaleUnitPriceUsd !== null ? "observed" : "user_assumption",
+                moq: bestMerged.moq !== null ? "observed" : "user_assumption",
+              },
             }));
           }
 
@@ -477,7 +533,10 @@ export default function TrendForgeWorkspace() {
             )
           );
         } catch (amzErr) {
-          if ((amzErr as Error).name !== "AbortError") {
+          if (
+            scanAbortRef.current === controller &&
+            (amzErr as Error).name !== "AbortError"
+          ) {
             setSteps((prev) =>
               prev.map((step) =>
                 step.source !== "amazon"
@@ -495,24 +554,39 @@ export default function TrendForgeWorkspace() {
           }
         }
 
-        void loadWallet();
+        if (scanAbortRef.current === controller) {
+          void loadWallet();
+        }
       } catch (err) {
-        if ((err as Error).name === "AbortError") return;
+        if (
+          scanAbortRef.current !== controller ||
+          (err as Error).name === "AbortError"
+        ) {
+          return;
+        }
         setHostError(
           err instanceof Error
             ? err.message
             : "Live Monid scan failed. Previous valid screen preserved."
         );
       } finally {
-        setIsScanning(false);
-        setScanElapsedMs(Date.now() - started);
+        if (scanAbortRef.current === controller) {
+          setIsScanning(false);
+          setScanElapsedMs(Date.now() - started);
+        }
       }
     },
     [niche, maxCostUsd, loadWallet]
   );
 
   const handleSelectSkuForMargin = useCallback((row: ArbitrageRow) => {
-    setSelectedSku(row);
+    userSelectedSkuRef.current = true;
+    setSelectedSku((prev) => {
+      if (prev?.id !== row.id) {
+        setCreativePack(null);
+      }
+      return row;
+    });
     setMarginInput((prev) => ({
       ...prev,
       skuId: row.id,
@@ -804,8 +878,8 @@ export default function TrendForgeWorkspace() {
                 <button
                   type="button"
                   className="tf-btn-ghost"
-                  disabled={isScanning}
-                  onClick={() => void launchLiveScan(niche, true)}
+                  disabled={isScanning || !(niche.trim() || scan.niche)}
+                  onClick={() => void launchLiveScan(niche.trim() || scan.niche, true)}
                   title="Bypass cache and re-run live Monid calls"
                 >
                   Force Live Refresh
@@ -925,8 +999,19 @@ export default function TrendForgeWorkspace() {
           {hostError ? (
             <HostErrorBanner
               error={hostError}
-              onRetry={() => void launchLiveScan(niche, false)}
-              onUseCached={() => void launchLiveScan(niche, false)}
+              hasCachedData={Boolean(scan || niche.trim())}
+              onRetry={() =>
+                void launchLiveScan(
+                  niche.trim() || scan?.niche || "portable blender",
+                  true
+                )
+              }
+              onUseCached={() =>
+                void launchLiveScan(
+                  niche.trim() || scan?.niche || "portable blender",
+                  false
+                )
+              }
               onDismiss={() => setHostError(null)}
             />
           ) : null}
@@ -953,9 +1038,7 @@ export default function TrendForgeWorkspace() {
             <>
               <RunProgress
                 steps={steps}
-                totalElapsedMs={
-                  isScanning && scanStartMs ? Date.now() - scanStartMs : scanElapsedMs
-                }
+                totalElapsedMs={scanElapsedMs}
                 maxCostUsd={maxCostUsd}
                 spentUsd={totalSpentUsd}
                 isRunning={isScanning}

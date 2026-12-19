@@ -153,10 +153,25 @@ export async function POST(req: NextRequest) {
     const forceRefresh = Boolean(body.forceRefresh);
     const requestedSources: SourcePlatform[] =
       Array.isArray(body.sources) && body.sources.length > 0
-        ? body.sources.filter((s): s is SourcePlatform =>
-            ALL_DATA_SOURCES.includes(s)
+        ? Array.from(
+            new Set(
+              body.sources.filter((s): s is SourcePlatform =>
+                ALL_DATA_SOURCES.includes(s)
+              )
+            )
           )
         : ALL_DATA_SOURCES;
+
+    if (
+      Array.isArray(body.sources) &&
+      body.sources.length > 0 &&
+      requestedSources.length === 0
+    ) {
+      return NextResponse.json(
+        { error: "No valid sources provided in request" },
+        { status: 400 }
+      );
+    }
 
     const scanId = `scan_${randomUUID().slice(0, 10)}`;
     const capturedAt = new Date().toISOString();
@@ -234,18 +249,26 @@ export async function POST(req: NextRequest) {
       }
 
       cumulativeEstimatedCostUsd += estimatedCostUsd;
-      const remainingForCall = Math.max(
-        estimatedCostUsd,
-        Number((maxCostUsd - (cumulativeEstimatedCostUsd - estimatedCostUsd)).toFixed(6))
-      );
 
       planned.push({
         source,
         cacheKey,
         cachedHit: null,
         estimatedCostUsd,
-        allowedBudgetUsd: remainingForCall,
+        allowedBudgetUsd: estimatedCostUsd,
       });
+    }
+
+    // Distribute remaining budget slack proportionally across planned paid parallel calls
+    // so sum(allowedBudgetUsd) <= maxCostUsd strictly even when all calls execute concurrently.
+    const slackUsd = Math.max(0, maxCostUsd - cumulativeEstimatedCostUsd);
+    if (cumulativeEstimatedCostUsd > 0 && slackUsd > 0) {
+      for (const plan of planned) {
+        if (!plan.blockedReason && !plan.cachedHit && plan.estimatedCostUsd > 0) {
+          const share = slackUsd * (plan.estimatedCostUsd / cumulativeEstimatedCostUsd);
+          plan.allowedBudgetUsd = Number((plan.estimatedCostUsd + share).toFixed(6));
+        }
+      }
     }
 
     // 2. Execute all planned sources in parallel via Promise.allSettled
@@ -467,8 +490,41 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Identity Matcher + Heat Score + Evidence
+    // When retail sources (e.g. Wave 2 Amazon-only) run without 1688 in requestedSources,
+    // load cached 1688 wholesale offers for this niche so retail items still match against 1688.
+    let listingsForMatching = listings;
+    const hasRetail = listings.some(
+      (l) => l.platform === "amazon" || l.platform === "tiktok_shop"
+    );
+    const has1688 = listings.some((l) => l.platform === "1688");
+    if (hasRetail && !has1688 && !requestedSources.includes("1688")) {
+      const spec1688 = MONID_DATA_ENDPOINTS["1688"];
+      const cacheKey1688 = buildCompositeCacheKey({
+        provider: spec1688.provider,
+        endpoint: spec1688.endpoint,
+        query: niche,
+        region,
+        currency: "USD",
+      });
+      const cached1688 = await getCacheEntry(cacheKey1688);
+      if (cached1688) {
+        const cached1688Listings = normalize1688Payload(
+          cached1688.entry.payload,
+          {
+            region,
+            capturedAt: cached1688.entry.capturedAt,
+            freshness: cached1688.freshness,
+            runId: cached1688.entry.receipt?.runId ?? `cached_1688_${scanId}`,
+          }
+        );
+        if (cached1688Listings.length > 0) {
+          listingsForMatching = [...listings, ...cached1688Listings];
+        }
+      }
+    }
+
     const { arbitrageRows, needsReviewRows } =
-      matchListingsForArbitrage(listings);
+      matchListingsForArbitrage(listingsForMatching);
 
     const overallFreshness = computeOverallFreshness(
       requestedSources.map((s) => sourcesSummary[s].freshness)
@@ -510,6 +566,7 @@ export async function POST(req: NextRequest) {
       redditDiscussions,
       providerMap,
       region,
+      redditFreshness: sourcesSummary.reddit.freshness,
     });
 
     const totalEstimatedCostUsd = Number(

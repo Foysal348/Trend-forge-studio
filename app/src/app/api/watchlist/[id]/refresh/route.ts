@@ -27,8 +27,9 @@ const RefreshBodySchema = z.object({
 function parsePriceNumber(val: unknown): number | null {
   if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
   if (typeof val === "string") {
-    const cleaned = val.replace(/[^0-9.]/g, "");
-    const num = Number.parseFloat(cleaned);
+    const match = val.match(/(\d[\d,]*(?:\.\d+)?)/);
+    if (!match) return null;
+    const num = Number.parseFloat(match[1].replace(/,/g, ""));
     if (Number.isFinite(num) && num > 0) return num;
   }
   if (val && typeof val === "object") {
@@ -44,9 +45,9 @@ function parsePriceNumber(val: unknown): number | null {
 function parseSoldNumeric(val: unknown): number | null {
   if (typeof val === "number" && Number.isFinite(val) && val >= 0) return val;
   if (typeof val === "string") {
-    const match = val.match(/(\d+(?:\.\d+)?)\s*([kKmM])?/);
+    const match = val.match(/(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?/);
     if (!match) return null;
-    const base = Number.parseFloat(match[1]);
+    const base = Number.parseFloat(match[1].replace(/,/g, ""));
     if (!Number.isFinite(base)) return null;
     const mult =
       match[2]?.toLowerCase() === "k"
@@ -267,6 +268,9 @@ async function runMonidRefresh(params: {
       },
     };
   } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === "TimeoutError" || err.name === "AbortError");
     return {
       retailPriceUsd: null,
       soldCountNumeric: null,
@@ -277,7 +281,7 @@ async function runMonidRefresh(params: {
         source: params.platform,
         provider,
         endpoint,
-        status: "TIMEOUT",
+        status: isTimeout ? "TIMEOUT" : "FAILED",
         estimatedCostUsd,
         actualCostUsd: 0,
         billingModel: "PER_CALL",
@@ -298,8 +302,14 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params;
-  const existing = await getWatchlistItem(id);
+  const { id: rawId } = await context.params;
+  let id = (rawId ?? "").trim();
+  try {
+    id = decodeURIComponent(id).trim();
+  } catch {
+    // Keep raw id if percent-encoding is malformed
+  }
+  const existing = id ? await getWatchlistItem(id) : null;
 
   if (!existing) {
     return NextResponse.json(
@@ -368,6 +378,15 @@ export async function POST(
     // If live refresh failed, never carry over stale prices pretending they are fresh
     if (live.freshness === "unavailable") {
       wholesalePriceUsd = null;
+      contributionMarginPct = null;
+    } else if (
+      data.contributionMarginPct === undefined &&
+      prevSnap?.retailPriceUsd !== null &&
+      prevSnap?.retailPriceUsd !== undefined &&
+      retailPriceUsd !== null &&
+      Math.abs(retailPriceUsd - prevSnap.retailPriceUsd) > 0.005
+    ) {
+      // Retail price changed on live refresh; don't carry over stale margin calculated at old price
       contributionMarginPct = null;
     }
   } else if (

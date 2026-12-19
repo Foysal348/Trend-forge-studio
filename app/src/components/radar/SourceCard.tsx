@@ -12,7 +12,7 @@ import type {
 
 export interface SourceCardProps {
   platform: SourcePlatform;
-  summary: SourceRunSummary;
+  summary?: SourceRunSummary;
   listings?: NormalizedListing[];
   redditDiscussions?: RedditDiscussion[];
   painThemes?: PainTheme[];
@@ -104,12 +104,20 @@ function formatUsdOrUnknown(price: number | null): React.ReactNode {
 
 export function SourceCard({
   platform,
-  summary,
+  summary: rawSummary,
   listings = [],
   redditDiscussions = [],
   painThemes = [],
   onInspectSource,
 }: SourceCardProps) {
+  const summary: SourceRunSummary = rawSummary ?? {
+    status: "RUNNING",
+    freshness: "unavailable",
+    region: "US",
+    capturedAt: "",
+    count: 0,
+    elapsedMs: 0,
+  };
   const meta = PLATFORM_META[platform];
   const freshness =
     FRESHNESS_BADGE[summary.freshness] ?? FRESHNESS_BADGE.unavailable;

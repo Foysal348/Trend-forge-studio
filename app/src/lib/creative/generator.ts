@@ -180,17 +180,30 @@ function parseBillingModel(raw: unknown): MonidBillingModel {
   return "UNKNOWN";
 }
 
+function looksLikeMediaUrl(
+  url: string,
+  modality: "image" | "voice" | "video",
+): boolean {
+  const lower = url.toLowerCase().split("?")[0] ?? "";
+  if (modality === "image") {
+    return /\.(png|jpe?g|webp|gif|avif)$/.test(lower);
+  }
+  if (modality === "voice") {
+    return /\.(mp3|wav|ogg|m4a|aac|flac)$/.test(lower);
+  }
+  return /\.(mp4|webm|mov|m4v)$/.test(lower);
+}
+
 function findMediaPayload(
   obj: unknown,
   modality: "image" | "voice" | "video",
 ): { remoteUrl?: string; base64?: string; mimeType?: string } {
-  const visited = new Set<unknown>();
   const urlHints =
     modality === "image"
-      ? ["image_url", "imageUrl", "img_url", "url", "output_url"]
+      ? ["image_url", "imageUrl", "img_url", "output_url", "url"]
       : modality === "voice"
-        ? ["audio_url", "audioUrl", "voice_url", "url", "output_url"]
-        : ["video_url", "videoUrl", "mp4_url", "url", "output_url"];
+        ? ["audio_url", "audioUrl", "voice_url", "output_url", "url"]
+        : ["video_url", "videoUrl", "mp4_url", "output_url", "url"];
   const b64Hints = [
     "audio_base64",
     "image_base64",
@@ -200,65 +213,112 @@ function findMediaPayload(
     "data",
   ];
 
-  function walk(node: unknown, depth: number): {
-    remoteUrl?: string;
-    base64?: string;
-    mimeType?: string;
-  } | null {
-    if (!node || depth > 7) return null;
-    if (typeof node === "string") {
-      if (node.startsWith("https://") || node.startsWith("http://")) {
-        return { remoteUrl: node };
+  // Prefer searching inside the provider payload body rather than Monid envelope metadata
+  const rootCandidates: unknown[] = [];
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    const rec = obj as Record<string, unknown>;
+    const providerResponse = rec.providerResponse as
+      | Record<string, unknown>
+      | undefined;
+    if (providerResponse?.body !== undefined) {
+      rootCandidates.push(providerResponse.body);
+    }
+    if (providerResponse?.data !== undefined) {
+      rootCandidates.push(providerResponse.data);
+    }
+    if (rec.output !== undefined) rootCandidates.push(rec.output);
+    if (rec.result !== undefined) rootCandidates.push(rec.result);
+    if (rec.data !== undefined) rootCandidates.push(rec.data);
+  }
+  if (rootCandidates.length === 0) {
+    rootCandidates.push(obj);
+  }
+
+  function searchRoot(
+    root: unknown,
+    strictKeyMatch: boolean,
+  ): { remoteUrl?: string; base64?: string; mimeType?: string } | null {
+    const visited = new Set<unknown>();
+
+    function walk(node: unknown, depth: number): {
+      remoteUrl?: string;
+      base64?: string;
+      mimeType?: string;
+    } | null {
+      if (!node || depth > 7) return null;
+      if (typeof node === "string") {
+        if (node.startsWith("data:")) {
+          const match = node.match(/^data:([^;]+);base64,(.+)$/);
+          if (match) {
+            return { mimeType: match[1], base64: match[2] };
+          }
+        }
+        if (
+          !strictKeyMatch &&
+          (node.startsWith("https://") || node.startsWith("http://")) &&
+          looksLikeMediaUrl(node, modality)
+        ) {
+          return { remoteUrl: node };
+        }
+        return null;
       }
-      if (node.startsWith("data:")) {
-        const match = node.match(/^data:([^;]+);base64,(.+)$/);
-        if (match) {
-          return { mimeType: match[1], base64: match[2] };
+      if (typeof node !== "object" || visited.has(node)) return null;
+      visited.add(node);
+
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const found = walk(item, depth + 1);
+          if (found) return found;
+        }
+        return null;
+      }
+
+      const rec = node as Record<string, unknown>;
+      for (const key of urlHints) {
+        const val = rec[key];
+        if (
+          typeof val === "string" &&
+          (val.startsWith("https://") || val.startsWith("http://"))
+        ) {
+          return { remoteUrl: val };
         }
       }
-      return null;
-    }
-    if (typeof node !== "object" || visited.has(node)) return null;
-    visited.add(node);
+      for (const key of b64Hints) {
+        const val = rec[key];
+        if (typeof val === "string" && val.length > 200) {
+          if (val.startsWith("data:")) {
+            const match = val.match(/^data:([^;]+);base64,(.+)$/);
+            if (match) return { mimeType: match[1], base64: match[2] };
+          } else if (/^[A-Za-z0-9+/=\s]+$/.test(val.slice(0, 128))) {
+            return { base64: val };
+          }
+        }
+      }
 
-    if (Array.isArray(node)) {
-      for (const item of node) {
-        const found = walk(item, depth + 1);
+      for (const val of Object.values(rec)) {
+        const found = walk(val, depth + 1);
         if (found) return found;
       }
       return null;
     }
 
-    const rec = node as Record<string, unknown>;
-    for (const key of urlHints) {
-      const val = rec[key];
-      if (
-        typeof val === "string" &&
-        (val.startsWith("https://") || val.startsWith("http://"))
-      ) {
-        return { remoteUrl: val };
-      }
-    }
-    for (const key of b64Hints) {
-      const val = rec[key];
-      if (typeof val === "string" && val.length > 200) {
-        if (val.startsWith("data:")) {
-          const match = val.match(/^data:([^;]+);base64,(.+)$/);
-          if (match) return { mimeType: match[1], base64: match[2] };
-        } else if (/^[A-Za-z0-9+/=\s]+$/.test(val.slice(0, 128))) {
-          return { base64: val };
-        }
-      }
-    }
-
-    for (const val of Object.values(rec)) {
-      const found = walk(val, depth + 1);
-      if (found) return found;
-    }
-    return null;
+    return walk(root, 0);
   }
 
-  return walk(obj, 0) ?? {};
+  for (const root of rootCandidates) {
+    const strictHit = searchRoot(root, true);
+    if (strictHit) return strictHit;
+  }
+  for (const root of rootCandidates) {
+    const extHit = searchRoot(root, false);
+    if (extHit) return extHit;
+  }
+  return {};
+}
+
+function sanitizeFilenameSegment(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+|_+$/g, "");
+  return cleaned.slice(0, 64) || `asset_${crypto.randomUUID().slice(0, 8)}`;
 }
 
 function extFromMime(mime: string, fallbackExt: string): string {
@@ -266,12 +326,26 @@ function extFromMime(mime: string, fallbackExt: string): string {
   if (lower.includes("png")) return "png";
   if (lower.includes("jpeg") || lower.includes("jpg")) return "jpg";
   if (lower.includes("webp")) return "webp";
+  if (lower.includes("gif")) return "gif";
+  if (lower.includes("avif")) return "avif";
   if (lower.includes("mpeg") || lower.includes("mp3")) return "mp3";
   if (lower.includes("wav")) return "wav";
   if (lower.includes("ogg")) return "ogg";
+  if (lower.includes("audio/mp4") || lower.includes("m4a")) return "m4a";
+  if (lower.includes("quicktime")) return "mov";
   if (lower.includes("mp4")) return "mp4";
   if (lower.includes("webm")) return "webm";
-  return fallbackExt;
+  return fallbackExt.replace(/[^a-z0-9]/gi, "").toLowerCase() || "bin";
+}
+
+function isNonMediaContentType(contentType: string): boolean {
+  const lower = contentType.toLowerCase();
+  return (
+    lower.startsWith("text/html") ||
+    lower.startsWith("application/json") ||
+    lower.startsWith("text/plain") ||
+    lower.startsWith("application/xml")
+  );
 }
 
 async function persistMediaLocally(params: {
@@ -283,12 +357,14 @@ async function persistMediaLocally(params: {
   defaultMime: string;
 }): Promise<{ localUrl: string; mimeType: string } | null> {
   await fs.mkdir(GENERATED_DIR, { recursive: true });
+  const safeId = sanitizeFilenameSegment(params.assetId);
 
   if (params.base64) {
     const mime = params.mimeType || params.defaultMime;
     const ext = extFromMime(mime, params.defaultExt);
-    const filename = `${params.assetId}.${ext}`;
+    const filename = `${safeId}.${ext}`;
     const buffer = Buffer.from(params.base64, "base64");
+    if (buffer.length === 0) return null;
     await fs.writeFile(path.join(GENERATED_DIR, filename), buffer);
     return { localUrl: `/generated/${filename}`, mimeType: mime };
   }
@@ -298,13 +374,15 @@ async function persistMediaLocally(params: {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) return null;
-    const contentType =
-      res.headers.get("content-type")?.split(";")[0]?.trim() ||
-      params.mimeType ||
-      params.defaultMime;
+    const rawHeaderType = res.headers.get("content-type")?.split(";")[0]?.trim();
+    if (rawHeaderType && isNonMediaContentType(rawHeaderType)) {
+      return null;
+    }
+    const contentType = rawHeaderType || params.mimeType || params.defaultMime;
     const ext = extFromMime(contentType, params.defaultExt);
-    const filename = `${params.assetId}.${ext}`;
+    const filename = `${safeId}.${ext}`;
     const arrayBuf = await res.arrayBuffer();
+    if (arrayBuf.byteLength === 0) return null;
     await fs.writeFile(path.join(GENERATED_DIR, filename), Buffer.from(arrayBuf));
     return { localUrl: `/generated/${filename}`, mimeType: contentType };
   }
@@ -460,7 +538,12 @@ async function generateSingleMediaAsset(
     });
   }
 
-  if (input.confirmedPaid === false) {
+  const requiresExplicitConfirm =
+    config.modality === "voice" || config.modality === "video";
+  if (
+    input.confirmedPaid === false ||
+    (requiresExplicitConfirm && input.confirmedPaid !== true)
+  ) {
     return makeFailure({
       status: "BLOCKED",
       error:
@@ -474,6 +557,23 @@ async function generateSingleMediaAsset(
       query: config.discoverQuery,
       limit: 5,
     });
+
+    if (discover.status === 402) {
+      return makeFailure({
+        status: "BLOCKED",
+        httpStatus: 402,
+        error:
+          "Monid wallet balance is insufficient (HTTP 402). Top up wallet to generate paid media.",
+      });
+    }
+
+    if (discover.status === 401 || discover.status === 403) {
+      return makeFailure({
+        status: "FAILED",
+        httpStatus: discover.status,
+        error: `Monid authentication failed during endpoint discovery (HTTP ${discover.status}).`,
+      });
+    }
 
     const candidates = Array.isArray(discover.data.results)
       ? (discover.data.results as Record<string, unknown>[])
@@ -503,6 +603,17 @@ async function generateSingleMediaAsset(
       provider,
       endpoint,
     });
+
+    if (inspect.status === 402) {
+      return makeFailure({
+        status: "BLOCKED",
+        provider,
+        endpoint,
+        httpStatus: 402,
+        error:
+          "Monid wallet balance is insufficient (HTTP 402). Top up wallet to generate paid media.",
+      });
+    }
 
     const priceObj = inspect.data.price as Record<string, unknown> | undefined;
     const estimatedCostUsd =
@@ -598,9 +709,22 @@ async function generateSingleMediaAsset(
           setTimeout(resolve, Math.min(2000 + attempt * 1000, 6000)),
         );
         const poll = await monidFetch(apiKey, `/v1/runs/${runId}`, "GET");
-        finalData = poll.data;
-        const st = String(finalData.status ?? "").toUpperCase();
-        if (st === "COMPLETED" || st === "FAILED" || st === "BLOCKED" || st === "TIMEOUT") {
+        if (poll.ok) {
+          finalData = poll.data;
+          const st = String(finalData.status ?? "").toUpperCase();
+          if (
+            st === "COMPLETED" ||
+            st === "FAILED" ||
+            st === "BLOCKED" ||
+            st === "TIMEOUT"
+          ) {
+            break;
+          }
+        } else if (poll.status >= 400 && poll.status < 500) {
+          finalData = {
+            ...poll.data,
+            status: poll.status === 402 ? "BLOCKED" : "FAILED",
+          };
           break;
         }
       }
@@ -618,6 +742,20 @@ async function generateSingleMediaAsset(
       extractNumber(finalData.cost) ??
       extractNumber(finalData.settledCost) ??
       0;
+
+    if (finalStatus === "RUNNING" || finalStatus === "CREATED") {
+      return makeFailure({
+        status: "TIMEOUT",
+        provider,
+        endpoint,
+        runId,
+        httpStatus: providerHttpStatus,
+        estimatedCostUsd,
+        actualCostUsd,
+        billingModel,
+        error: `Provider run (${runId}) did not finish within the polling window (last status: ${finalStatus}).`,
+      });
+    }
 
     if (
       finalStatus === "FAILED" ||
@@ -705,8 +843,11 @@ async function generateSingleMediaAsset(
       },
     };
   } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === "TimeoutError" || err.name === "AbortError");
     return makeFailure({
-      status: "TIMEOUT",
+      status: isTimeout ? "TIMEOUT" : "FAILED",
       error:
         err instanceof Error
           ? err.message
@@ -736,9 +877,13 @@ export async function generateCreativePack(
   }
 
   const receipts: MonidReceipt[] = [];
-  const requestedMedia = input.modalities.filter(
-    (m): m is "image" | "voice" | "video" =>
-      m === "image" || m === "voice" || m === "video",
+  const requestedMedia = Array.from(
+    new Set(
+      input.modalities.filter(
+        (m): m is "image" | "voice" | "video" =>
+          m === "image" || m === "voice" || m === "video",
+      ),
+    ),
   );
 
   const results = await Promise.all(

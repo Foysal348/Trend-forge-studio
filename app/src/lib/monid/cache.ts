@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import type {
@@ -50,6 +50,21 @@ export interface PersistedRunRecord {
 
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 let runsMemoryCache: Record<string, PersistedRunRecord> | null = null;
+let runsLoadPromise: Promise<Record<string, PersistedRunRecord>> | null = null;
+let runsWriteQueue: Promise<void> = Promise.resolve();
+
+async function writeFileAtomic(filePath: string, content: string): Promise<void> {
+  const dir = path.dirname(filePath);
+  await fs.mkdir(dir, { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await fs.writeFile(tmpPath, content, "utf8");
+    await fs.rename(tmpPath, filePath);
+  } catch {
+    await fs.unlink(tmpPath).catch(() => {});
+    await fs.writeFile(filePath, content, "utf8");
+  }
+}
 
 function getDataRootDir(): string {
   return path.join(process.cwd(), "data");
@@ -76,9 +91,13 @@ export function buildCompositeCacheKey(parts: CacheKeyParts): string {
   return `${provider}|${endpoint}|${normalizedQuery}|${region}|${currency}`;
 }
 
+export function sanitizeCacheFilenameSegment(segment: string): string {
+  return segment.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 120);
+}
+
 function getCacheFilePath(key: string): string {
   const hash = createHash("sha256").update(key).digest("hex");
-  return path.join(getCacheDir(), `${hash}.json`);
+  return path.join(getCacheDir(), `${sanitizeCacheFilenameSegment(hash)}.json`);
 }
 
 function computeCacheFreshness(
@@ -110,7 +129,12 @@ export async function getCacheEntry<T = unknown>(
   try {
     const raw = await fs.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw) as CacheEntry<T>;
-    if (!parsed || typeof parsed.capturedAt !== "string") {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      typeof parsed.capturedAt !== "string"
+    ) {
       return null;
     }
     memoryCache.set(key, parsed as CacheEntry<unknown>);
@@ -141,9 +165,8 @@ export async function setCacheEntry<T = unknown>(
   memoryCache.set(key, entry as CacheEntry<unknown>);
 
   try {
-    await fs.mkdir(getCacheDir(), { recursive: true });
     const filePath = getCacheFilePath(key);
-    await fs.writeFile(filePath, JSON.stringify(entry, null, 2), "utf8");
+    await writeFileAtomic(filePath, JSON.stringify(entry, null, 2));
   } catch {
     // Non-fatal: in-memory cache still holds the entry
   }
@@ -155,34 +178,40 @@ async function readRunsStore(): Promise<Record<string, PersistedRunRecord>> {
   if (runsMemoryCache) {
     return runsMemoryCache;
   }
-  try {
-    const raw = await fs.readFile(getRunsFilePath(), "utf8");
-    const parsed = JSON.parse(raw) as Record<string, PersistedRunRecord>;
-    if (parsed && typeof parsed === "object") {
-      runsMemoryCache = parsed;
-      return parsed;
-    }
-  } catch {
-    // File does not exist yet or is unreadable
+  if (!runsLoadPromise) {
+    runsLoadPromise = (async () => {
+      try {
+        const raw = await fs.readFile(getRunsFilePath(), "utf8");
+        const parsed = JSON.parse(raw) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          runsMemoryCache = parsed as Record<string, PersistedRunRecord>;
+          return runsMemoryCache;
+        }
+      } catch {
+        // File does not exist yet or is corrupted/unreadable
+      }
+      runsMemoryCache = {};
+      return runsMemoryCache;
+    })();
   }
-  runsMemoryCache = {};
-  return runsMemoryCache;
+  return runsLoadPromise;
 }
 
 async function writeRunsStore(
   store: Record<string, PersistedRunRecord>
 ): Promise<void> {
   runsMemoryCache = store;
-  try {
-    await fs.mkdir(getDataRootDir(), { recursive: true });
-    await fs.writeFile(
-      getRunsFilePath(),
-      JSON.stringify(store, null, 2),
-      "utf8"
-    );
-  } catch {
-    // Non-fatal persistence failure
-  }
+  const serialized = JSON.stringify(store, null, 2);
+  runsWriteQueue = runsWriteQueue
+    .catch(() => {})
+    .then(async () => {
+      try {
+        await writeFileAtomic(getRunsFilePath(), serialized);
+      } catch {
+        // Non-fatal persistence failure
+      }
+    });
+  await runsWriteQueue;
 }
 
 export async function persistRunRecord(

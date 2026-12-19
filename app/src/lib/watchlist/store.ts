@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -17,7 +18,10 @@ interface WatchlistFileShape {
 }
 
 function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  if (!Number.isFinite(value)) return 0;
+  const rounded =
+    Math.round((value + Math.sign(value) * Number.EPSILON) * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
 }
 
 function isComparableFreshness(freshness: FreshnessState): boolean {
@@ -76,10 +80,14 @@ export function computeWatchlistDelta(
     prev.contributionMarginPct,
     next.contributionMarginPct,
   );
-  const heatScoreDelta =
-    Number.isFinite(prev.heatScore) && Number.isFinite(next.heatScore)
-      ? round2(next.heatScore - prev.heatScore)
-      : null;
+  const hasObservedHeat =
+    Number.isFinite(prev.heatScore) &&
+    Number.isFinite(next.heatScore) &&
+    (prev.heatScore > 0 || next.heatScore > 0);
+
+  const heatScoreDelta = hasObservedHeat
+    ? round2(next.heatScore - prev.heatScore)
+    : null;
 
   const hasAnyMetric =
     retailPriceDeltaUsd !== null ||
@@ -141,15 +149,31 @@ export function computeWatchlistDelta(
 async function readStore(): Promise<WatchlistFileShape> {
   try {
     const raw = await fs.readFile(WATCHLIST_FILE, "utf-8");
-    const parsed = JSON.parse(raw) as Partial<WatchlistFileShape>;
-    if (Array.isArray(parsed.items)) {
+    if (!raw.trim()) {
+      return {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        items: [],
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<WatchlistFileShape> | null;
+    if (parsed && typeof parsed === "object" && Array.isArray(parsed.items)) {
+      const validItems = parsed.items.filter(
+        (entry): entry is WatchlistItem =>
+          Boolean(
+            entry &&
+              typeof entry === "object" &&
+              typeof (entry as WatchlistItem).id === "string" &&
+              typeof (entry as WatchlistItem).skuId === "string",
+          ),
+      );
       return {
         version: 1,
         updatedAt:
           typeof parsed.updatedAt === "string"
             ? parsed.updatedAt
             : new Date().toISOString(),
-        items: parsed.items,
+        items: validItems,
       };
     }
   } catch (err) {
@@ -172,9 +196,14 @@ async function writeStore(items: WatchlistItem[]): Promise<void> {
     updatedAt: new Date().toISOString(),
     items,
   };
-  const tmpPath = `${WATCHLIST_FILE}.tmp`;
-  await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), "utf-8");
-  await fs.rename(tmpPath, WATCHLIST_FILE);
+  const tmpPath = `${WATCHLIST_FILE}.${crypto.randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), "utf-8");
+    await fs.rename(tmpPath, WATCHLIST_FILE);
+  } catch (err) {
+    await fs.unlink(tmpPath).catch(() => undefined);
+    throw err;
+  }
 }
 
 function hydrateItem(item: WatchlistItem): WatchlistItem {
@@ -217,11 +246,16 @@ export async function addWatchlistItem(
 
   if (existingIdx >= 0) {
     const existing = store.items[existingIdx];
-    const mergedSnapshots = [...existing.snapshots, ...hydrated.snapshots];
+    const seenSnapIds = new Set(existing.snapshots.map((s) => s.snapshotId));
+    const uniqueNewSnapshots = hydrated.snapshots.filter(
+      (s) => !seenSnapIds.has(s.snapshotId),
+    );
+    const mergedSnapshots = [...existing.snapshots, ...uniqueNewSnapshots];
     const updated = hydrateItem({
       ...existing,
       ...hydrated,
       id: existing.id,
+      imageUrl: hydrated.imageUrl ?? existing.imageUrl,
       createdAt: existing.createdAt,
       snapshots: mergedSnapshots,
     });

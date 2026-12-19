@@ -46,17 +46,39 @@ function isLocalSessionThread(threadId: unknown): boolean {
 }
 
 function getFriendlyError(error: unknown): { status: number; message: string } {
+  const errObj =
+    error && typeof error === "object"
+      ? (error as { statusCode?: unknown; status?: unknown })
+      : null;
+  const statusCode =
+    typeof errObj?.statusCode === "number"
+      ? errObj.statusCode
+      : typeof errObj?.status === "number"
+        ? errObj.status
+        : null;
+
   const raw =
-    error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "Unknown error";
   const lower = raw.toLowerCase();
 
-  if (lower.includes("429") || lower.includes("rate limit") || lower.includes("too many requests")) {
+  if (
+    statusCode === 429 ||
+    lower.includes("429") ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests")
+  ) {
     return {
       status: 429,
-      message: "The AI gateway is temporarily rate-limited (429). Please retry in a few seconds or switch to a free model.",
+      message:
+        "The AI gateway is temporarily rate-limited (429). Please retry in a few seconds or switch to a free model.",
     };
   }
   if (
+    statusCode === 402 ||
     lower.includes("402") ||
     lower.includes("credit") ||
     lower.includes("insufficient") ||
@@ -64,13 +86,20 @@ function getFriendlyError(error: unknown): { status: number; message: string } {
   ) {
     return {
       status: 402,
-      message: "Insufficient gateway credits (402) for the selected model. Switch to an included free model such as Gemini 4 Hydrogen or Gemini 4 Neon.",
+      message:
+        "Insufficient gateway credits (402) for the selected model. Switch to an included free model such as Gemini 4 Hydrogen or Gemini 4 Neon.",
     };
   }
-  if (lower.includes("401") || lower.includes("unauthorized") || lower.includes("api key")) {
+  if (
+    statusCode === 401 ||
+    lower.includes("401") ||
+    lower.includes("unauthorized") ||
+    lower.includes("api key")
+  ) {
     return {
       status: 401,
-      message: "AI gateway authentication failed. Please verify the server's THESYS_API_KEY configuration.",
+      message:
+        "AI gateway authentication failed. Please verify the server's THESYS_API_KEY configuration.",
     };
   }
   return {
@@ -110,13 +139,16 @@ async function normalizeMessages(
 
   return rawMessages
     .filter(
-      (m): m is { role: "user" | "assistant" | "system"; content: string } =>
-        Boolean(
-          m &&
-            typeof m === "object" &&
-            typeof (m as Record<string, unknown>).role === "string" &&
-            typeof (m as Record<string, unknown>).content === "string",
-        ),
+      (m): m is { role: "user" | "assistant" | "system"; content: string } => {
+        if (!m || typeof m !== "object") return false;
+        const rec = m as Record<string, unknown>;
+        return (
+          (rec.role === "user" ||
+            rec.role === "assistant" ||
+            rec.role === "system") &&
+          typeof rec.content === "string"
+        );
+      },
     )
     .map((m) => ({
       role: m.role,
@@ -150,6 +182,10 @@ export async function POST(req: Request) {
     body = (await req.json()) as typeof body;
   } catch {
     return badRequest("Request body must be valid JSON");
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return badRequest("Request body must be a JSON object");
   }
 
   const {
@@ -209,7 +245,8 @@ export async function POST(req: Request) {
 
   const wantsJson =
     mode === "json" ||
-    req.headers.get("accept")?.includes("application/json");
+    (mode !== "stream" &&
+      Boolean(req.headers.get("accept")?.includes("application/json")));
 
   if (wantsJson) {
     const modelsToTry =
@@ -242,6 +279,9 @@ export async function POST(req: Request) {
         );
       } catch (error) {
         lastError = error;
+        if (req.signal.aborted || getFriendlyError(error).status === 401) {
+          break;
+        }
       }
     }
 

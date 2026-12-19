@@ -326,25 +326,22 @@ export function MarginSliders({
 
   const onMarginChangeRef = useRef(onMarginChange);
   onMarginChangeRef.current = onMarginChange;
+  const lastEmittedInputRef = useRef<MarginInput | null>(null);
 
-  // Sync if parent selects a new SKU
+  // Sync if parent selects a new SKU or updates external inputs (ignoring our own echoes)
   useEffect(() => {
+    if (lastEmittedInputRef.current === initialInput) return;
     setInput(initialInput);
     const preview = computeLocalMarginPreview(initialInput);
     setOutput(preview);
     setSyncStatus("local");
-  }, [
-    initialInput.skuId,
-    initialInput.skuTitle,
-    initialInput.sellingPriceUsd,
-    initialInput.supplierUnitCostUsd,
-    initialInput.moq,
-  ]);
+  }, [initialInput]);
 
   // Debounced deterministic POST /api/margin with instant local fallback
   useEffect(() => {
     const localPreview = computeLocalMarginPreview(input);
     setOutput(localPreview);
+    lastEmittedInputRef.current = input;
     onMarginChangeRef.current?.(input, localPreview);
 
     const controller = new AbortController();
@@ -365,6 +362,7 @@ export function MarginSliders({
         if (serverData && serverData.base && serverData.downside) {
           setOutput(serverData);
           setSyncStatus("synced");
+          lastEmittedInputRef.current = input;
           onMarginChangeRef.current?.(input, serverData);
         } else {
           setSyncStatus("local");
@@ -396,47 +394,62 @@ export function MarginSliders({
 
   // Interactive SVG CPA Sensitivity Curve geometry
   const chart = useMemo(() => {
-    const pts = output.sensitivityPoints;
+    const pts = (output.sensitivityPoints ?? []).filter(
+      (p) =>
+        Number.isFinite(p.adCpaUsd) && Number.isFinite(p.profitPerUnitUsd)
+    );
     const width = 540;
     const height = 190;
     const pad = { top: 18, right: 20, bottom: 28, left: 48 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
+    const safeInputCpa = Number.isFinite(input.adCpaUsd)
+      ? Math.max(0, input.adCpaUsd)
+      : 0;
+    const safeCurrentProfit = Number.isFinite(
+      output.base.contributionProfitPerUnitUsd
+    )
+      ? output.base.contributionProfitPerUnitUsd
+      : 0;
+
     const maxCpa = Math.max(
       1,
       ...pts.map((p) => p.adCpaUsd),
-      input.adCpaUsd
+      safeInputCpa
     );
-    const profits = pts.map((p) => p.profitPerUnitUsd);
+    const profits = [...pts.map((p) => p.profitPerUnitUsd), safeCurrentProfit];
     const minY = Math.min(-2, ...profits);
     const maxY = Math.max(4, ...profits);
     const ySpan = Math.max(1, maxY - minY);
 
-    const xOf = (cpa: number) => pad.left + (cpa / maxCpa) * plotW;
+    const xOf = (cpa: number) =>
+      pad.left + (Math.max(0, Math.min(maxCpa, cpa)) / maxCpa) * plotW;
     const yOf = (profit: number) =>
       pad.top + ((maxY - profit) / ySpan) * plotH;
 
     const zeroY = yOf(0);
     const polylinePoints = pts
-      .map((p) => `${xOf(p.adCpaUsd).toFixed(1)},${yOf(p.profitPerUnitUsd).toFixed(1)}`)
+      .map(
+        (p) =>
+          `${xOf(p.adCpaUsd).toFixed(1)},${yOf(p.profitPerUnitUsd).toFixed(1)}`
+      )
       .join(" ");
 
     // Break-even CPA (profit = 0)
-    const breakEvenCpa = Math.max(
-      0,
-      round2(
-        output.base.sellingPriceUsd -
-          output.base.landedUnitCostUsd -
-          output.base.totalFeesPerUnitUsd -
-          output.base.expectedReturnCostPerUnitUsd
-      )
-    );
+    const rawBreakEven =
+      output.base.sellingPriceUsd -
+      output.base.landedUnitCostUsd -
+      output.base.totalFeesPerUnitUsd -
+      output.base.expectedReturnCostPerUnitUsd;
+    const breakEvenCpa = Number.isFinite(rawBreakEven)
+      ? Math.max(0, round2(rawBreakEven))
+      : 0;
     const breakEvenX =
       breakEvenCpa >= 0 && breakEvenCpa <= maxCpa ? xOf(breakEvenCpa) : null;
 
-    const currentX = xOf(Math.min(maxCpa, input.adCpaUsd));
-    const currentY = yOf(output.base.contributionProfitPerUnitUsd);
+    const currentX = xOf(safeInputCpa);
+    const currentY = yOf(safeCurrentProfit);
 
     return {
       width,
@@ -576,7 +589,11 @@ export function MarginSliders({
                   min={cfg.min}
                   max={sliderMax}
                   step={cfg.step}
-                  value={Math.min(sliderMax, Math.max(cfg.min, val))}
+                  value={
+                    Number.isFinite(val)
+                      ? Math.min(sliderMax, Math.max(cfg.min, val))
+                      : cfg.min
+                  }
                   onChange={(e) =>
                     handleFieldChange(cfg.field, parseFloat(e.target.value))
                   }
@@ -827,13 +844,19 @@ export function MarginSliders({
               />
 
               {/* Interactive points */}
-              {output.sensitivityPoints.map((pt, idx) => {
+              {(output.sensitivityPoints ?? []).map((pt, idx) => {
+                if (
+                  !Number.isFinite(pt.adCpaUsd) ||
+                  !Number.isFinite(pt.profitPerUnitUsd)
+                ) {
+                  return null;
+                }
                 const cx = chart.xOf(pt.adCpaUsd);
                 const cy = chart.yOf(pt.profitPerUnitUsd);
                 const isHovered = hoverIdx === idx;
                 return (
                   <circle
-                    key={pt.adCpaUsd}
+                    key={`${idx}-${pt.adCpaUsd}`}
                     cx={cx}
                     cy={cy}
                     r={isHovered ? 5.5 : 3}

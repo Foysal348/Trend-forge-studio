@@ -31,10 +31,22 @@ export function sanitizeOpenUILang(text: string): string {
     .replace(/[\u00A0\u202F\u2007]/g, " ")
     .replace(/\uFEFF/g, "");
 
-  // 2. Strip stray triple-backtick fences (#1925)
-  cleaned = cleaned
-    .replace(/```[a-zA-Z0-9_-]*\n?/g, "")
-    .replace(/```/g, "");
+  // 2. Extract fenced OpenUI block if wrapped in markdown fences (#1925), else strip stray fences
+  const fencedBlocks = Array.from(
+    cleaned.matchAll(/```[a-zA-Z0-9_-]*[ \t]*\n([\s\S]*?)```/g),
+  ).map((m) => m[1] ?? "");
+
+  const openUiBlock = fencedBlocks.find((block) =>
+    block.split("\n").some((line) => OPENUI_STATEMENT_REGEX.test(line.trim())),
+  );
+
+  if (openUiBlock !== undefined) {
+    cleaned = openUiBlock;
+  } else {
+    cleaned = cleaned
+      .replace(/```[a-zA-Z0-9_-]*[ \t]*\n?/g, "")
+      .replace(/```/g, "");
+  }
 
   // 3. Strip model preamble notes before the first OpenUI statement (#1978)
   const lines = cleaned.split("\n");
@@ -46,10 +58,12 @@ export function sanitizeOpenUILang(text: string): string {
     cleaned = lines.slice(firstStatementIdx).join("\n");
   }
 
-  // 4. Trim and cap length (#1980)
+  // 4. Trim and cap length on a clean line boundary (#1980)
   cleaned = cleaned.trim();
   if (cleaned.length > MAX_OPENUI_OUTPUT_CHARS) {
-    cleaned = cleaned.slice(0, MAX_OPENUI_OUTPUT_CHARS).trimEnd();
+    const truncated = cleaned.slice(0, MAX_OPENUI_OUTPUT_CHARS);
+    const lastNewline = truncated.lastIndexOf("\n");
+    cleaned = (lastNewline > 0 ? truncated.slice(0, lastNewline) : truncated).trimEnd();
   }
 
   return cleaned;

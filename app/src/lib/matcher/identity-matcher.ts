@@ -319,7 +319,10 @@ export function matchListingsForArbitrage(listings: NormalizedListing[]): {
     if (
       retailUnitPriceUsd !== null &&
       wholesaleUnitPriceUsd !== null &&
+      Number.isFinite(retailUnitPriceUsd) &&
+      Number.isFinite(wholesaleUnitPriceUsd) &&
       retailUnitPriceUsd > 0 &&
+      wholesaleUnitPriceUsd > 0 &&
       matchStatus !== "NOT_COMPARABLE"
     ) {
       grossSpreadUsd = Number(
@@ -403,15 +406,26 @@ export function computeHeatScore(
 
   // 1. Demand Score (0-100)
   const amazonBoughtSum = amazonListings.reduce(
-    (sum, l) => sum + (l.soldCountNumeric ?? 0),
+    (sum, l) =>
+      sum +
+      (typeof l.soldCountNumeric === "number" && Number.isFinite(l.soldCountNumeric)
+        ? Math.max(0, l.soldCountNumeric)
+        : 0),
     0
   );
   const tiktokSoldSum = tiktokListings.reduce(
-    (sum, l) => sum + (l.soldCountNumeric ?? 0),
+    (sum, l) =>
+      sum +
+      (typeof l.soldCountNumeric === "number" && Number.isFinite(l.soldCountNumeric)
+        ? Math.max(0, l.soldCountNumeric)
+        : 0),
     0
   );
   const redditEngagement = redditDiscussions.reduce(
-    (sum, d) => sum + d.score + d.commentCount * 2,
+    (sum, d) =>
+      sum +
+      (Number.isFinite(d.score) ? d.score : 0) +
+      (Number.isFinite(d.commentCount) ? d.commentCount * 2 : 0),
     0
   );
 
@@ -460,7 +474,9 @@ export function computeHeatScore(
   const retailCount = amazonListings.length + tiktokListings.length;
   const ratings = [...amazonListings, ...tiktokListings]
     .map((l) => l.rating)
-    .filter((r): r is number => r !== null && r !== undefined);
+    .filter(
+      (r): r is number => r !== null && r !== undefined && Number.isFinite(r)
+    );
   const avgRating =
     ratings.length > 0
       ? ratings.reduce((s, v) => s + v, 0) / ratings.length

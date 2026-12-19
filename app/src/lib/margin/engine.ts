@@ -12,7 +12,10 @@ const EXCLUDED_COSTS = [
 ];
 
 function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  if (!Number.isFinite(value)) return 0;
+  const rounded =
+    Math.round((value + Math.sign(value) * Number.EPSILON) * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
 }
 
 function finiteOrZero(value: number | undefined): number {
@@ -74,15 +77,24 @@ function computeScenario(params: {
       ? (contributionProfitPerUnitUsd / sellingPriceUsd) * 100
       : null;
 
-  const denominator = Math.max(
-    0.05,
-    1 - (marketplaceFeePct + paymentFeePct + returnRatePct) / 100,
-  );
-  const breakEvenPriceUsd = (landedUnitCostUsd + adCpaUsd) / denominator;
+  const combinedFeeAndReturnPct =
+    marketplaceFeePct + paymentFeePct + returnRatePct;
+  const rawDenominator = 1 - combinedFeeAndReturnPct / 100;
+  const rawBreakEvenPrice =
+    rawDenominator > 0
+      ? (landedUnitCostUsd + adCpaUsd) / rawDenominator
+      : 0;
+  const breakEvenPriceUsd = Number.isFinite(rawBreakEvenPrice)
+    ? rawBreakEvenPrice
+    : 0;
 
-  const breakEvenRoas =
-    contributionProfitBeforeAds > 0 && sellingPriceUsd > 0
+  const rawBreakEvenRoas =
+    contributionProfitBeforeAds > 1e-6 && sellingPriceUsd > 0
       ? sellingPriceUsd / contributionProfitBeforeAds
+      : null;
+  const breakEvenRoas =
+    rawBreakEvenRoas !== null && Number.isFinite(rawBreakEvenRoas)
+      ? rawBreakEvenRoas
       : null;
 
   const cashTiedUpUsd = landedUnitCostUsd * moq;
@@ -119,17 +131,24 @@ function computeScenario(params: {
  * Zero LLM tokens used.
  */
 export function calculateMargin(input: MarginInput): MarginOutput {
-  const sellingPriceUsd = finiteOrZero(input.sellingPriceUsd);
-  const supplierUnitCostUsd = finiteOrZero(input.supplierUnitCostUsd);
-  const moq = finiteOrZero(input.moq);
-  const freightPerUnitUsd = finiteOrZero(input.freightPerUnitUsd);
-  const dutyRatePct = finiteOrZero(input.dutyRatePct);
-  const prepPerUnitUsd = finiteOrZero(input.prepPerUnitUsd);
-  const marketplaceFeePct = finiteOrZero(input.marketplaceFeePct);
-  const paymentFeePct = finiteOrZero(input.paymentFeePct);
-  const adCpaUsd = finiteOrZero(input.adCpaUsd);
-  const returnRatePct = finiteOrZero(input.returnRatePct);
-  const otherCostPerUnitUsd = finiteOrZero(input.otherCostPerUnitUsd ?? 0);
+  const rawSellingPriceUsd = finiteOrZero(input.sellingPriceUsd);
+  const rawSupplierUnitCostUsd = finiteOrZero(input.supplierUnitCostUsd);
+  const rawMoq = finiteOrZero(input.moq);
+
+  const sellingPriceUsd = Math.max(0, rawSellingPriceUsd);
+  const supplierUnitCostUsd = Math.max(0, rawSupplierUnitCostUsd);
+  const moq = Math.max(0, rawMoq);
+  const freightPerUnitUsd = Math.max(0, finiteOrZero(input.freightPerUnitUsd));
+  const dutyRatePct = Math.max(0, finiteOrZero(input.dutyRatePct));
+  const prepPerUnitUsd = Math.max(0, finiteOrZero(input.prepPerUnitUsd));
+  const marketplaceFeePct = Math.max(0, finiteOrZero(input.marketplaceFeePct));
+  const paymentFeePct = Math.max(0, finiteOrZero(input.paymentFeePct));
+  const adCpaUsd = Math.max(0, finiteOrZero(input.adCpaUsd));
+  const returnRatePct = Math.max(0, finiteOrZero(input.returnRatePct));
+  const otherCostPerUnitUsd = Math.max(
+    0,
+    finiteOrZero(input.otherCostPerUnitUsd ?? 0),
+  );
 
   const shared = {
     supplierUnitCostUsd,
@@ -204,36 +223,52 @@ export function calculateMargin(input: MarginInput): MarginOutput {
 
   const warnings: string[] = [];
 
-  if (sellingPriceUsd <= 0) {
+  if (rawSellingPriceUsd <= 0) {
     warnings.push(
       "Retail selling price is $0 or negative. Margin percentage and break-even ROAS cannot be computed.",
     );
   }
 
-  if (supplierUnitCostUsd <= 0) {
+  if (rawSupplierUnitCostUsd <= 0) {
     warnings.push(
       "Supplier unit cost is $0 or missing. True landed cost and ROI may be overstated.",
     );
   }
 
-  if (moq <= 0) {
+  if (rawMoq <= 0) {
     warnings.push("MOQ is 0 units; cash tied up in inventory is not modeled.");
   }
 
-  if (marketplaceFeePct + paymentFeePct + returnRatePct >= 95) {
+  const combinedFeeAndReturnPct =
+    marketplaceFeePct + paymentFeePct + returnRatePct;
+  if (combinedFeeAndReturnPct >= 100) {
+    warnings.push(
+      "Combined marketplace fees, payment fees, and return rate are 100% or higher; break-even is impossible at any selling price.",
+    );
+  } else if (combinedFeeAndReturnPct >= 95) {
     warnings.push(
       "Combined marketplace fees, payment fees, and return rate reach or exceed 95% of retail price.",
     );
   }
 
-  if (sellingPriceUsd > 0 && base.profitable && !downside.profitable) {
+  if (rawSellingPriceUsd > 0 && base.profitable && !downside.profitable) {
+    const downsideFormatted =
+      downside.contributionProfitPerUnitUsd < 0
+        ? `-$${Math.abs(downside.contributionProfitPerUnitUsd).toFixed(2)}`
+        : `$${downside.contributionProfitPerUnitUsd.toFixed(2)}`;
     warnings.push(
-      `Downside stress flips this SKU negative (${downside.contributionProfitPerUnitUsd.toFixed(2)}/unit) despite a positive base margin (+$${base.contributionProfitPerUnitUsd.toFixed(2)}/unit).`,
+      `Downside stress flips this SKU negative (${downsideFormatted}/unit) despite a positive base margin (+$${base.contributionProfitPerUnitUsd.toFixed(2)}/unit).`,
     );
-  } else if (sellingPriceUsd > 0 && !base.profitable) {
-    warnings.push(
-      `Base case loses $${Math.abs(base.contributionProfitPerUnitUsd).toFixed(2)} per unit. Raise price to at least $${base.breakEvenPriceUsd.toFixed(2)} or cut landed/ad costs before sourcing.`,
-    );
+  } else if (rawSellingPriceUsd > 0 && !base.profitable) {
+    if (combinedFeeAndReturnPct >= 100) {
+      warnings.push(
+        `Base case loses $${Math.abs(base.contributionProfitPerUnitUsd).toFixed(2)} per unit. Reduce combined fees and return rate below 100% before sourcing.`,
+      );
+    } else {
+      warnings.push(
+        `Base case loses $${Math.abs(base.contributionProfitPerUnitUsd).toFixed(2)} per unit. Raise price to at least $${base.breakEvenPriceUsd.toFixed(2)} or cut landed/ad costs before sourcing.`,
+      );
+    }
   }
 
   if (base.cashTiedUpUsd >= 5000) {
@@ -248,9 +283,9 @@ export function calculateMargin(input: MarginInput): MarginOutput {
   );
 
   const assumptionsIncomplete =
-    sellingPriceUsd <= 0 ||
-    supplierUnitCostUsd <= 0 ||
-    moq <= 0 ||
+    rawSellingPriceUsd <= 0 ||
+    rawSupplierUnitCostUsd <= 0 ||
+    rawMoq <= 0 ||
     hasUnknownOrigin;
 
   return {
