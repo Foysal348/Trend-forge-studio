@@ -40,41 +40,41 @@ export function LiveOrchestrationGraph({
 
   const details: Record<
     NodeId,
-    { title: string; badge: string; desc: string; metric: string }
+    { title: string; badge: string; tags: string[]; metric: string }
   > = {
     monid: {
-      title: "Monid Unified Tool Gateway (Discover → Inspect → Run)",
-      badge: isScanning ? "LIVE RUNNING" : scan ? "SETTLED" : "READY",
-      desc: "Runs dynamic schema inspection, enforces your USD run cap (BLOCKED on overflow), checks both lifecycle status and providerResponse.httpStatus, and logs actual settled cost per call.",
-      metric: `${receipts.length} call(s) · $${totalCost.toFixed(4)} settled`,
+      title: "Monid Gateway",
+      badge: isScanning ? "LIVE" : scan ? "SETTLED" : "READY",
+      tags: ["Discover → Inspect", "maxCost Cap", "HTTP Status Check", "$0 on Error"],
+      metric: `${receipts.length} calls · $${totalCost.toFixed(4)}`,
     },
     sources: {
-      title: "Two-Stage Parallel Market Fan-Out",
-      badge: "4 LIVE SOURCES",
-      desc: "Wave 1 fires TikTok Shop, 1688 Wholesale, and Reddit in parallel (~4–8s) so screens stream immediately while Wave 2 merges Amazon US DataForSEO products seamlessly.",
+      title: "4-Source Fan-Out",
+      badge: "2 WAVES",
+      tags: ["TikTok (~8s)", "1688 (~7s)", "Reddit ($0)", "Amazon Parallel"],
       metric: scan
-        ? `${scan.listings.length} listings · ${scan.redditDiscussions.length} Reddit threads`
-        : "TikTok · 1688 · Reddit · Amazon",
+        ? `${scan.listings.length} items · ${scan.redditDiscussions.length} threads`
+        : "Parallel Stream",
     },
     matcher: {
-      title: "Product Identity & Pack-Size Matcher",
-      badge: "ANTI-TRAP GUARD",
-      desc: "Normalizes pack counts (e.g. 2-pack vs 1-pack) to per-unit prices and separates NOT_COMPARABLE or missing-price rows into Needs Review so false arbitrage never pollutes rankings.",
+      title: "Identity Matcher",
+      badge: "ANTI-TRAP",
+      tags: ["Unit-Price Norm", "Pack-Size Guard", "Needs Review Bucket"],
       metric: scan
-        ? `${confirmed} confirmed · ${needsReview} Needs Review`
-        : "MATCH_CONFIRMED / POSSIBLE / NOT_COMPARABLE",
+        ? `${confirmed} confirmed · ${needsReview} review`
+        : "MATCH_CONFIRMED / NOT_COMPARABLE",
     },
     margin: {
-      title: "Deterministic Zero-LLM Landed-Cost Engine",
-      badge: "0 LLM TOKENS",
-      desc: "OpenUI Query() calls POST /api/margin directly on every slider drag — computing landed cost, break-even ROAS, MOQ cash tied up, and Base/Upside/Downside stress scenarios with zero LLM latency.",
-      metric: "Instant recalculation · 5/5 unit tests passing",
+      title: "0-LLM Margin Engine",
+      badge: "0 TOKENS",
+      tags: ["True Landed Cost", "Break-Even ROAS", "Base / Upside / Downside"],
+      metric: "Deterministic Query()",
     },
     creative: {
-      title: "OpenUI Renderer + Economics-Gated Creative Studio",
-      badge: "GROUNDED (#959)",
-      desc: "Validates LLM outputs against live Monid numbers within 5% tolerance and turns real Reddit buyer complaints into MiniMax hero images, ElevenLabs voiceovers, and HeyGen videos persisted locally.",
-      metric: "MiniMax · ElevenLabs · HeyGen + OpenUI Lang",
+      title: "OpenUI + Ad Studio",
+      badge: "GROUNDED #959",
+      tags: ["5% Number Check", "MiniMax Image", "ElevenLabs", "HeyGen Video"],
+      metric: "Local Durable Assets",
     },
   };
 
@@ -316,12 +316,12 @@ export function LiveOrchestrationGraph({
         />
       </svg>
 
-      {/* Active Node Inspector */}
+      {/* Active Node Inspector — Zero Prose, Visual Chips Only */}
       <div
         style={{
           position: "relative",
           zIndex: 2,
-          padding: "12px 14px",
+          padding: "10px 14px",
           borderRadius: "12px",
           background: "rgba(9, 13, 22, 0.85)",
           border: "1px solid rgba(255,255,255,0.07)",
@@ -332,35 +332,46 @@ export function LiveOrchestrationGraph({
           flexWrap: "wrap",
         }}
       >
-        <div style={{ flex: "1 1 360px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-            <span style={{ fontSize: "0.88rem", fontWeight: 700, color: "#ffffff" }}>
-              {active.title}
-            </span>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <span style={{ fontSize: "0.86rem", fontWeight: 700, color: "#ffffff" }}>
+            {active.title}
+          </span>
+          <span
+            className="tf-badge"
+            style={{
+              background: "rgba(255,255,255,0.06)",
+              color: "#38bdf8",
+              fontSize: "0.66rem",
+            }}
+          >
+            {active.badge}
+          </span>
+          {active.tags.map((tag) => (
             <span
-              className="tf-badge"
+              key={tag}
               style={{
-                background: "rgba(255,255,255,0.06)",
-                color: "#38bdf8",
-                fontSize: "0.66rem",
+                padding: "3px 8px",
+                borderRadius: "999px",
+                background: "rgba(255,255,255,0.04)",
+                border: "1px solid rgba(255,255,255,0.08)",
+                color: "#cbd5e1",
+                fontSize: "0.72rem",
+                fontWeight: 500,
               }}
             >
-              {active.badge}
+              {tag}
             </span>
-          </div>
-          <p style={{ fontSize: "0.8rem", color: "#94a3b8", lineHeight: 1.5 }}>
-            {active.desc}
-          </p>
+          ))}
         </div>
         <div
           className="tf-num"
           style={{
-            padding: "6px 12px",
+            padding: "5px 11px",
             borderRadius: "10px",
             background: "rgba(6, 182, 212, 0.1)",
             border: "1px solid rgba(6, 182, 212, 0.25)",
             color: "#67e8f9",
-            fontSize: "0.78rem",
+            fontSize: "0.76rem",
             fontWeight: 600,
           }}
         >

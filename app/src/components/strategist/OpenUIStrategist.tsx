@@ -189,12 +189,9 @@ export function OpenUIStrategist({
               Anti-Hallucination Guard (#959)
             </span>
           </div>
-          <h2 style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "0.4rem" }}>
-            OpenUI Live Decision Renderer
+          <h2 style={{ fontSize: "1.12rem", fontWeight: 700, marginTop: "0.35rem" }}>
+            OpenUI Live Renderer
           </h2>
-          <p style={{ fontSize: "0.84rem", color: "var(--tf-muted, #94a3b8)" }}>
-            Live OpenUI Lang components rendered with custom library + toolProvider. Keeps last-valid screen on parse errors (#1978/#1955).
-          </p>
         </div>
 
         <button

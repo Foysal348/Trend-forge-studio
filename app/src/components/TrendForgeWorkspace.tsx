@@ -700,12 +700,9 @@ export default function TrendForgeWorkspace() {
                     TrendForge Studio
                   </h1>
                   <span className="tf-badge" style={{ background: "rgba(255,107,44,0.14)", color: "var(--tf-accent, #ff6b2c)", border: "1px solid rgba(255,107,44,0.35)", fontSize: "0.7rem" }}>
-                    OpenUI + Monid
+                    OpenUI × Monid
                   </span>
                 </div>
-                <p style={{ fontSize: "0.75rem", color: "var(--tf-muted, #94a3b8)" }}>
-                  Live Arbitrage · Identity Matching · 0-LLM Margin · Watchlist · AI Ad Studio
-                </p>
               </div>
             </div>
 
@@ -979,73 +976,109 @@ export default function TrendForgeWorkspace() {
               <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
                 <section
                   className="tf-card tf-hero-empty"
-                  style={{ position: "relative", overflow: "hidden" }}
+                  style={{ position: "relative", overflow: "hidden", padding: "30px 28px" }}
                 >
                   <RevenueWaveCanvas />
-                  <div style={{ position: "relative", zIndex: 2, maxWidth: 880, margin: "0 auto", textAlign: "center", display: "flex", flexDirection: "column", gap: "1.1rem", alignItems: "center" }}>
-                    <span className="tf-badge" style={{ background: "rgba(255,107,44,0.16)", color: "#ff8c5a", border: "1px solid rgba(255,107,44,0.42)", padding: "5px 14px" }}>
-                      Burn The Chat · Application Track + Best Use of Monid
-                    </span>
-                    <h2 style={{ fontSize: "2.3rem", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.12, color: "#ffffff" }}>
-                      Stop guessing product margins from chat walls.
+                  <div style={{ position: "relative", zIndex: 2, maxWidth: 920, margin: "0 auto", textAlign: "center", display: "flex", flexDirection: "column", gap: "1rem", alignItems: "center" }}>
+                    <h2 style={{ fontSize: "2.25rem", fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.1, color: "#ffffff" }}>
+                      Type a niche. See the money.
                     </h2>
-                    <p style={{ fontSize: "0.98rem", color: "#cbd5e1", lineHeight: 1.65, maxWidth: 680 }}>
-                      Type any product niche above. TrendForge runs live Monid calls across{" "}
-                      <strong style={{ color: "#ffffff" }}>TikTok Shop, Amazon, 1688 Wholesale &amp; Reddit</strong>, catches pack-size traps before you buy inventory, lets you stress-test true landed margin with{" "}
-                      <strong style={{ color: "#34d399" }}>0 LLM tokens</strong>, tracks daily changes on a Watchlist, and forges grounded AI ad creatives.
-                    </p>
                     <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
                       <button
                         type="button"
                         className="tf-btn-primary"
                         onClick={() => void launchLiveScan("portable blender", false)}
-                        style={{ padding: "0.85rem 1.7rem", fontSize: "0.95rem" }}
+                        style={{ padding: "0.8rem 1.65rem", fontSize: "0.95rem" }}
                       >
                         <RefreshCw size={15} />
-                        Launch Live Scan: &ldquo;portable blender&rdquo; (~$0.006)
+                        Scan &ldquo;portable blender&rdquo; · ~$0.006
                       </button>
                       <button
                         type="button"
                         className="tf-btn-ghost"
                         onClick={() => setActiveTab("margin")}
-                        style={{ padding: "0.85rem 1.35rem", fontSize: "0.92rem" }}
+                        style={{ padding: "0.8rem 1.3rem", fontSize: "0.9rem" }}
                       >
-                        Try 0-LLM Margin Simulator →
+                        0-LLM Margin Lab →
                       </button>
                     </div>
                     <div className="tf-hero-pillars">
-                      <SpotlightCard accentBar="cyan" tilt style={{ padding: "1.1rem 1.15rem" }}>
-                        <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#06b6d4", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          1 · Live 4-Source Radar
+                      <SpotlightCard accentBar="cyan" tilt style={{ padding: "0.95rem 1.05rem" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                          <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#f8fafc" }}>
+                            4 Live Sources
+                          </span>
+                          <span className="tf-num" style={{ fontSize: "0.74rem", fontWeight: 700, color: "#06b6d4" }}>
+                            ~$0.006
+                          </span>
                         </div>
-                        <div style={{ fontSize: "0.96rem", fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
-                          TikTok × Amazon × 1688 × Reddit
+                        <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                          {["TikTok Shop", "Amazon", "1688", "Reddit"].map((src) => (
+                            <span
+                              key={src}
+                              style={{
+                                padding: "3px 8px",
+                                borderRadius: "999px",
+                                fontSize: "0.7rem",
+                                fontWeight: 600,
+                                background: "rgba(6,182,212,0.12)",
+                                border: "1px solid rgba(6,182,212,0.28)",
+                                color: "#a5f3fc",
+                              }}
+                            >
+                              {src}
+                            </span>
+                          ))}
                         </div>
-                        <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>
-                          Fast sources stream in ~4–8s while Amazon merges in parallel. Every call shows runId &amp; actual settled cost.
-                        </p>
                       </SpotlightCard>
-                      <SpotlightCard accentBar="emerald" tilt style={{ padding: "1.1rem 1.15rem" }}>
-                        <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#10b981", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          2 · Trap Detector + 0-LLM Math
+
+                      <SpotlightCard accentBar="emerald" tilt style={{ padding: "0.95rem 1.05rem" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                          <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#f8fafc" }}>
+                            0-LLM Margin &amp; Match
+                          </span>
+                          <span className="tf-num" style={{ fontSize: "0.74rem", fontWeight: 700, color: "#10b981" }}>
+                            0 Tokens
+                          </span>
                         </div>
-                        <div style={{ fontSize: "0.96rem", fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
-                          Pack-Size Match &amp; Downside Stress
+                        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                          <span style={{ padding: "3px 8px", borderRadius: "999px", fontSize: "0.7rem", fontWeight: 700, background: "rgba(16,185,129,0.14)", color: "#6ee7b7" }}>
+                            Base +14.4%
+                          </span>
+                          <span style={{ color: "#64748b", fontSize: "0.72rem" }}>→</span>
+                          <span style={{ padding: "3px 8px", borderRadius: "999px", fontSize: "0.7rem", fontWeight: 700, background: "rgba(244,63,94,0.14)", color: "#fda4af" }}>
+                            Downside -5.0%
+                          </span>
                         </div>
-                        <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>
-                          Flags mismatched packs into Needs Review and flips thin deals red when PPC or freight spikes — zero LLM tokens per slide.
-                        </p>
                       </SpotlightCard>
-                      <SpotlightCard accentBar="ember" tilt style={{ padding: "1.1rem 1.15rem" }}>
-                        <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#ff6b2c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          3 · Watchlist + Ad Studio
+
+                      <SpotlightCard accentBar="ember" tilt style={{ padding: "0.95rem 1.05rem" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                          <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#f8fafc" }}>
+                            Ad Studio + Watchlist
+                          </span>
+                          <span className="tf-num" style={{ fontSize: "0.74rem", fontWeight: 700, color: "#ff6b2c" }}>
+                            1 Wallet
+                          </span>
                         </div>
-                        <div style={{ fontSize: "0.96rem", fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
-                          Snapshot Diffs &amp; Grounded Creatives
+                        <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                          {["MiniMax Image", "ElevenLabs", "HeyGen Video", "Diffs"].map((m) => (
+                            <span
+                              key={m}
+                              style={{
+                                padding: "3px 8px",
+                                borderRadius: "999px",
+                                fontSize: "0.7rem",
+                                fontWeight: 600,
+                                background: "rgba(255,107,44,0.12)",
+                                border: "1px solid rgba(255,107,44,0.3)",
+                                color: "#fdba74",
+                              }}
+                            >
+                              {m}
+                            </span>
+                          ))}
                         </div>
-                        <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>
-                          Track price/margin deltas over time and turn real Reddit buyer complaints into MiniMax image, ElevenLabs voice &amp; HeyGen video.
-                        </p>
                       </SpotlightCard>
                     </div>
                   </div>
