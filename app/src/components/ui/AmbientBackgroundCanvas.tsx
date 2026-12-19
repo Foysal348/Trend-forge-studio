@@ -65,7 +65,7 @@ export function AmbientBackgroundCanvas() {
           y: Math.random() * height,
           vx: (Math.random() - 0.5) * 0.36,
           vy: (Math.random() - 0.5) * 0.36,
-          r: 1.4 + Math.random() * 1.4,
+          r: 3.0 + Math.random() * 2.8,
           rgb: pick.rgb,
           color: pick.color,
           phase: Math.random() * Math.PI * 2,
@@ -145,12 +145,12 @@ export function AmbientBackgroundCanvas() {
           const distSq = dx * dx + dy * dy;
           if (distSq < linkDist * linkDist) {
             const dist = Math.sqrt(distSq);
-            const alpha = (1 - dist / linkDist) * 0.14;
+            const alpha = (1 - dist / linkDist) * 0.22;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
             ctx.strokeStyle = `rgba(${a.rgb}, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1.1;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
             if (animate && edges.length < 22 && dist > 55) {
               edges.push([i, j]);
@@ -181,9 +181,9 @@ export function AmbientBackgroundCanvas() {
         const px = a.x + (b.x - a.x) * pulse.t;
         const py = a.y + (b.y - a.y) * pulse.t;
         ctx.beginPath();
-        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+        ctx.arc(px, py, 3.4, 0, Math.PI * 2);
         ctx.fillStyle = pulse.color;
-        ctx.globalAlpha = Math.sin(pulse.t * Math.PI) * 0.75;
+        ctx.globalAlpha = Math.sin(pulse.t * Math.PI) * 0.9;
         ctx.fill();
         ctx.globalAlpha = 1;
         if (animate) {
@@ -193,14 +193,14 @@ export function AmbientBackgroundCanvas() {
       }
 
       for (const n of nodes) {
-        const breathe = 0.5 + 0.35 * Math.sin(time * 1.3 + n.phase);
+        const breathe = 0.55 + 0.38 * Math.sin(time * 1.3 + n.phase);
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r * 2.1, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${n.rgb}, ${(breathe * 0.12).toFixed(3)})`;
+        ctx.arc(n.x, n.y, n.r * 2.9, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${n.rgb}, ${(breathe * 0.24).toFixed(3)})`;
         ctx.fill();
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${n.rgb}, ${(0.35 + breathe * 0.25).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${n.rgb}, ${(0.62 + breathe * 0.32).toFixed(3)})`;
         ctx.fill();
       }
     };
@@ -239,7 +239,7 @@ export function AmbientBackgroundCanvas() {
         height: "100%",
         pointerEvents: "none",
         zIndex: 0,
-        opacity: 0.72,
+        opacity: 0.92,
       }}
     />
   );
