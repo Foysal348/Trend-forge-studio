@@ -109,13 +109,25 @@ export function PeekingMascot() {
             <g className="tf-mascot-smile"><path d="M139 148 Q155 154 171 147 Q167 167 155 166 Q144 166 139 148Z" fill="#65313a"/><path d="M147 150 Q155 153 164 150" stroke="#fff1d6" strokeWidth="4"/><path d="M150 162 Q156 157 162 162" stroke="#f87d91" strokeWidth="4"/></g>
             <ellipse className="tf-mascot-gasp" cx="155" cy="154" rx="9" ry="12" fill="#65313a"/>
           </g>
-          <g stroke="#a85b46" strokeWidth="2.5" strokeLinejoin="round">
-            <path d="M260 165 Q237 159 233 174 L233 207 Q237 222 260 215Z" fill={paint('skin')}/>
-            {[174,185,196,207].map((y,i) => <rect key={y} x={i===0?239:235} y={y} width="29" height="12" rx="6" fill={paint('skin')}/>)}
-          </g>
-
         </svg>
         </div>
+        {/* Gripping hand flush against the viewport border */}
+        <svg
+          onMouseEnter={() => flee.current()}
+          onPointerDown={() => flee.current()}
+          className="tf-mascot-grip"
+          viewBox="0 0 38 62"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <g stroke="#a85b46" strokeWidth="2.4" strokeLinejoin="round">
+            <path d="M38 6 Q14 2 10 16 L10 46 Q14 60 38 54Z" fill="#ffc48e" />
+            <rect x="13" y="10" width="25" height="10.5" rx="5.2" fill="#ffd4a8" />
+            <rect x="9" y="21" width="29" height="10.5" rx="5.2" fill="#ffc48e" />
+            <rect x="9" y="32" width="29" height="10.5" rx="5.2" fill="#ffc48e" />
+            <rect x="13" y="43" width="25" height="10.5" rx="5.2" fill="#f3a678" />
+          </g>
+        </svg>
       </div>
     </div>
   );
@@ -128,6 +140,8 @@ const css = `
 .tf-mascot-travel{position:relative;will-change:transform;}
 .tf-mascot-tilt{transform-origin:100% 58%;transform:translateX(36%) rotate(-52deg);}
 .tf-mascot-left .tf-mascot-tilt{transform-origin:0% 58%;transform:translateX(-36%) rotate(52deg);}
+.tf-mascot-grip{position:absolute;right:0;top:56%;width:24px;height:auto;pointer-events:auto;filter:drop-shadow(-2px 3px 6px rgba(0,0,0,0.55));z-index:4;}
+.tf-mascot-left .tf-mascot-grip{right:auto;left:0;transform:scaleX(-1);}
 .tf-mascot-art{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 8px 12px #0009) drop-shadow(0 0 5px #ff6b2c38);pointer-events:none;}
 .tf-mascot-left .tf-mascot-art{transform:scaleX(-1);}
 .tf-mascot-pill{position:absolute;bottom:100%;right:8%;white-space:nowrap;padding:4px 9px;border:1px solid #ff6b2c66;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 10px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px #0007;}
