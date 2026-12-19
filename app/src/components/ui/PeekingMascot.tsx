@@ -59,6 +59,8 @@ export function PeekingMascot() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let phase: Phase = 'hidden';
     let lastMoveIdx = -1;
+    let lastSide: 'left' | 'right' | null = null;
+    let lastTop = -100;
     let disposed = false;
 
     function clear() {
@@ -73,7 +75,7 @@ export function PeekingMascot() {
     function hide() {
       phase = 'hidden';
       setScene((s) => ({ ...s, phase: 'hidden' }));
-      later(peek, random(10000, 18000));
+      later(peek, random(7000, 16500));
     }
     function retreat() {
       phase = 'retreat';
@@ -86,14 +88,24 @@ export function PeekingMascot() {
       if (idx === lastMoveIdx) idx = (idx + 1) % MOVES.length;
       lastMoveIdx = idx;
       const picked = MOVES[idx] ?? MOVES[0];
+
+      const nextSide: 'left' | 'right' = Math.random() < 0.5 ? 'left' : 'right';
+      let nextTop = random(14, 78);
+      for (let tries = 0; tries < 6; tries++) {
+        if (nextSide !== lastSide || Math.abs(nextTop - lastTop) >= 24) break;
+        nextTop = random(14, 78);
+      }
+      lastSide = nextSide;
+      lastTop = nextTop;
+
       setScene({
         phase,
-        side: Math.random() < 0.5 ? 'left' : 'right',
-        top: random(25, 68),
+        side: nextSide,
+        top: nextTop,
         move: picked.move,
         phrase: picked.phrase,
       });
-      later(retreat, random(5200, 7200));
+      later(retreat, random(4600, 7400));
     }
     function sync() {
       clear();
@@ -126,7 +138,7 @@ export function PeekingMascot() {
     <div
       aria-hidden="true"
       className={`tf-mascot-root tf-mascot-${scene.side} tf-mascot-${scene.phase} tf-move-${scene.move}`}
-      style={{ top: `clamp(90px, ${scene.top}%, calc(100% - 135px))` }}
+      style={{ top: `clamp(116px, ${scene.top}%, calc(100vh - 175px))` }}
     >
       <style>{css}</style>
       <div className="tf-mascot-travel">
@@ -318,7 +330,7 @@ const css = `
 .tf-move-nod .tf-mascot-head{animation:tf-nod-head 1.2s ease-in-out infinite;}
 .tf-move-cheer .tf-mascot-wave{animation:tf-cheer-arm 0.75s ease-in-out infinite;}
 .tf-move-cheer .tf-mascot-bob{animation:tf-bounce-body 0.75s ease-in-out infinite;}
-.tf-move-shy .tf-mascot-travel{animation:tf-shy-peek 2.2s ease-in-out both;}
+.tf-mascot-peek.tf-move-shy .tf-mascot-travel{animation:tf-shy-peek 2.2s ease-in-out both;}
 .tf-move-shy .tf-mascot-blush{opacity:1;filter:brightness(1.25);}
 .tf-move-shy .tf-mascot-wave{animation:none;transform:rotate(-16deg) translateY(8px);}
 .tf-move-vibe .tf-mascot-bob{animation:tf-vibe-sway 1.4s ease-in-out infinite;}
@@ -327,7 +339,7 @@ const css = `
 .tf-move-lookaround .tf-mascot-wave{animation:none;transform:rotate(-10deg);}
 .tf-move-spinspark .tf-mascot-hair{animation:tf-flame-flare 0.9s ease-in-out infinite;}
 .tf-move-spinspark .tf-mascot-sparks{animation:tf-spark-burst 0.8s ease-in-out infinite;}
-.tf-move-doublepeek .tf-mascot-travel{animation:tf-double-peek 2.4s cubic-bezier(.22,1,.36,1) both;}
+.tf-mascot-peek.tf-move-doublepeek .tf-mascot-travel{animation:tf-double-peek 2.4s cubic-bezier(.22,1,.36,1) both;}
 .tf-move-salute .tf-mascot-wave{animation:tf-salute-arm 2.2s ease-in-out infinite;}
 .tf-move-salute .tf-mascot-head{animation:tf-nod-head 2.2s ease-in-out infinite;}
 
