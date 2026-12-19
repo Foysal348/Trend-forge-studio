@@ -121,12 +121,12 @@ export function PeekingMascot() {
 export default PeekingMascot;
 
 const css = `
-.tf-mascot-root{position:fixed;right:0;width:min(232px,48vw,37vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
+.tf-mascot-root{position:fixed;right:0;width:min(116px,24vw,19vh);z-index:90;pointer-events:none;transform:translateY(-50%);isolation:isolate;}
 .tf-mascot-left{right:auto;left:0;--tf-mascot-dir:-1;}.tf-mascot-right{--tf-mascot-dir:1;}
 .tf-mascot-travel{position:relative;will-change:transform;}
 .tf-mascot-art{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 8px 12px #0009) drop-shadow(0 0 5px #ff6b2c38);pointer-events:none;}
 .tf-mascot-left .tf-mascot-art{transform:scaleX(-1);}
-.tf-mascot-pill{position:absolute;bottom:100%;right:10%;white-space:nowrap;padding:6px 12px;border:1px solid #ff6b2c66;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 11px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px #0007;}
+.tf-mascot-pill{position:absolute;bottom:100%;right:8%;white-space:nowrap;padding:4px 9px;border:1px solid #ff6b2c66;border-radius:999px;background:linear-gradient(145deg,#24202b,#111622);color:#ffe9d3;font:600 10px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px #0007;}
 .tf-mascot-left .tf-mascot-pill{right:auto;left:10%;}
 .tf-mascot-peek .tf-mascot-travel{animation:tf-mascot-in .85s cubic-bezier(.18,.85,.35,1.15) both;}
 .tf-mascot-retreat .tf-mascot-travel{animation:tf-mascot-out .65s cubic-bezier(.5,0,.8,.3) both;}
