@@ -755,8 +755,14 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
               selectedSku?.canonicalTitle ||
               marginInput.skuTitle ||
               scan?.niche ||
-              niche,
-            niche: scan?.niche || niche,
+              niche.trim() ||
+              "Portable Blender (USB-C, 6-Blade)",
+            niche:
+              scan?.niche ||
+              niche.trim() ||
+              selectedSku?.canonicalTitle ||
+              marginInput.skuTitle ||
+              "portable blender",
             marginPct: marginOutput?.base.contributionMarginPct ?? null,
             painThemes: scan?.painThemes ?? [],
             evidenceIds: scan?.evidence.slice(0, 6).map((e) => e.id) ?? [],
