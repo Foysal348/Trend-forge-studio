@@ -42,13 +42,12 @@ What makes it different:
 - Penny-Meter & SHA-256 Audit Receipts (Estimated vs Settled Monid spend per call, exportable JSON)
 
 Chapters:
-0:00 Ignition & Live 4-Source Monid Radar
-0:21 Product Identity & Pack-Size Guard
-0:35 Zero-LLM Margin Stress Simulator
-0:54 Watchlist & Snapshot Diff
-1:02 Economics-Gated Creative Studio
-1:18 OpenUI Generative Strategist
-1:30 Penny-Meter & SHA-256 Audit Receipt
+0:00 Intro Thumbnail
+0:04 Forge Ignition Mascot & Live Circuit Particle Burst
+0:14 4-Source Live Monid Radar & Penny-Meter
+0:24 Pack-Size Guard & 0-LLM Margin Simulator
+0:35 Ask OpenUI & 1-Click Action to Creative Studio
+0:50 Monid Receipts, Neon Endpoints & SHA-256 Audit JSON
 
 #BurnTheChat #OpenUI #Monid #NextJS #Ecommerce #AIApps #Buildathon
 ```

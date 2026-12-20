@@ -3,7 +3,8 @@
 > **Type a niche. See the money.**  
 > Live e-commerce arbitrage radar, **0-LLM deterministic margin stress-testing**, and an **OpenUI** decision & ad studio — powered by **Monid** (`Discover → Inspect → Run`) for the **OpenUI "Burn The Chat" Buildathon** (`Application Track` + `Best Use of Monid`).
 
-[![Live App](https://img.shields.io/badge/Live_App-Judge_Sandbox-ff6b2c?style=for-the-badge)](https://trend-forge-studio-eta.vercel.app)
+[![Live App](https://img.shields.io/badge/Live_App-Open_Directly-ff6b2c?style=for-the-badge)](https://trend-forge-studio-eta.vercel.app)
+[![Demo Video](https://img.shields.io/badge/60s_Demo-YouTube-ef4444?style=for-the-badge)](https://www.youtube.com/watch?v=fS5VsmkC-qw)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
 [![Tests](https://img.shields.io/badge/Margin_Engine_Tests-26%2F26_Passing-06b6d4?style=for-the-badge)](app/src/lib/margin/engine.test.mjs)
 
@@ -11,6 +12,7 @@
 
 ## ⚡ 15-Second Judge Quickstart
 
+- **60-Second Demo Video (YouTube):** https://www.youtube.com/watch?v=fS5VsmkC-qw
 1. **Open the Live App:** https://trend-forge-studio-eta.vercel.app — opens **directly into the live workspace** (no login screen, no passcode, no API key required).
 2. Click **`Scan "portable blender"`** to watch 1 Monid key run **4 live data sources** (`TikTok Shop`, `Amazon`, `1688`, `Reddit`) with a real-time **Penny-Meter** (`$0.05/run` sandbox cap) and **SHA-256 Audit Receipts**.
 3. Switch to **Match & Arbitrage** (see `MATCH_CONFIRMED` vs `NOT_COMPARABLE` pack-size trap guard), drag sliders in **Margin Simulator (`0 LLM Tokens`)**, and click **Ask OpenUI (`Ctrl+K`)** to trigger live workspace actions (`Save selected SKU`, `Stress-Test in Margin Lab`, `Open Creative Studio`).
