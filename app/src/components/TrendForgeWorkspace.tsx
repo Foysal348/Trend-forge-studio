@@ -160,7 +160,7 @@ function mergeScanWaves(
 export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{workspaceId?:string;isDemo?:boolean}) {
   const storageKey=workspaceId==="local"?PERSISTED_STATE_KEY:`${PERSISTED_STATE_KEY}:${workspaceId}`;
   const [niche, setNiche] = useState("");
-  const [maxCostUsd, setMaxCostUsd] = useState(isDemo ? 0.05 : 0.25);
+  const [maxCostUsd, setMaxCostUsd] = useState(0.25);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("radar");
 
   const [preflight, setPreflight] = useState<MonidPreflightItem[]>([]);
@@ -855,7 +855,7 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
                     fontSize: "0.72rem",
                   }}
                 >
-                  Judge Sandbox · $0.05 cap
+                  Live Sandbox · $0.25 cap
                 </span>
               )}
               {workspaceId!=="local"&&(isDemo ? (
