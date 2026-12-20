@@ -328,19 +328,19 @@ export function MarginSliders({
         <div>
           <div className="tf-row" style={{ gap: 8, marginBottom: 4 }}>
             <span className="tf-zero-llm-badge">
-              âš¡ 0 LLM Tokens Â· Deterministic Query()
+              0 AI tokens
             </span>
             <span className="tf-badge tf-badge--muted tf-mono">
               {syncStatus === "synced"
-                ? "Synced /api/margin"
+                ? "Synced"
                 : syncStatus === "syncing"
-                  ? "Syncingâ€¦"
+                  ? "Syncing…"
                   : "Instant preview"}
             </span>
           </div>
           <h2 className="tf-card-title">
-            True Landed-Cost & Downside Margin Simulator
-            {input.skuTitle ? ` Â· ${input.skuTitle}` : ""}
+            Landed margin
+            {input.skuTitle ? ` · ${input.skuTitle}` : ""}
           </h2>
         </div>
 
@@ -350,7 +350,7 @@ export function MarginSliders({
             className="tf-btn tf-btn--primary"
             onClick={() => onForgeCreative(input, output)}
           >
-            Forge Ad Creatives â†’
+            Forge Ad Creatives →
           </button>
         )}
       </div>
@@ -599,7 +599,7 @@ export function MarginSliders({
                   Ad CPA Sensitivity Curve
                 </h3>
                 <p style={{ fontSize: 11.5, color: "var(--tf-text-muted)" }}>
-                  Profit/unit as paid acquisition cost rises Â· Break-even CPA:{" "}
+                  Profit/unit as paid acquisition cost rises · Break-even CPA:{" "}
                   <strong className="tf-mono tf-text-amber">
                     ${chart.breakEvenCpa.toFixed(2)}
                   </strong>
@@ -610,7 +610,7 @@ export function MarginSliders({
                 if (cpa === null) return null;
                 return (
                   <span className="tf-badge tf-badge--cyan tf-mono">
-                    CPA ${cpa.toFixed(2)} â†’{" "}
+                    CPA ${cpa.toFixed(2)} →{" "}
                     {formatMoney(hoveredPoint.profitPerUnitUsd)}/unit
                   </span>
                 );
@@ -756,7 +756,7 @@ export function MarginSliders({
             <div className="tf-alert tf-alert--amber">
               <div className="tf-stack-sm" style={{ gap: 3 }}>
                 {output.warnings.map((w, i) => (
-                  <div key={`${i}-${w.slice(0, 16)}`}>â€¢ {w}</div>
+                  <div key={`${i}-${w.slice(0, 16)}`}>• {w}</div>
                 ))}
               </div>
             </div>
@@ -764,7 +764,7 @@ export function MarginSliders({
 
           {output.excludedCosts.length > 0 && (
             <div style={{ fontSize: 11.5, color: "var(--tf-text-dim)" }}>
-              Excluded from unit contribution: {output.excludedCosts.join(" Â· ")}
+              Excluded from unit contribution: {output.excludedCosts.join(" · ")}
             </div>
           )}
         </div>

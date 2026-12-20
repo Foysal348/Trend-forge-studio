@@ -143,10 +143,6 @@ export function HeatScore({ heatScore, niche }: HeatScoreProps) {
           <h2 className="tf-card-title">
             Opportunity Heat Score{niche ? ` · ${niche}` : ""}
           </h2>
-          <p className="tf-card-subtitle">
-            Weighted synthesis across live marketplace demand, spread,
-            competition, and buyer complaints.
-          </p>
         </div>
 
         <div className="tf-row">
@@ -269,19 +265,12 @@ export function HeatScore({ heatScore, niche }: HeatScoreProps) {
           </div>
 
           {heatScore.rationale.length > 0 && (
-            <div>
-              <div
-                style={{
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.06em",
-                  color: "var(--tf-text-dim)",
-                  fontWeight: 600,
-                  marginBottom: 6,
-                }}
-              >
-                Transparent Score Rationale
-              </div>
+            <details className="tf-fold">
+              <summary>How is heat calculated?</summary>
+          <p className="tf-card-subtitle">
+            Weighted synthesis across live marketplace demand, spread,
+            competition, and buyer complaints.
+          </p>
               <ul className="tf-rationale-list">
                 {heatScore.rationale.map((line, index) => (
                   <li key={`${index}-${line.slice(0, 24)}`} className="tf-rationale-item">
@@ -290,7 +279,7 @@ export function HeatScore({ heatScore, niche }: HeatScoreProps) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
         </div>
       </div>

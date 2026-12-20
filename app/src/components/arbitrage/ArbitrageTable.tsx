@@ -113,7 +113,7 @@ export function ArbitrageTable({
   const [activeTab, setActiveTab] = useState<TableTab>("comparable");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
-
+  const [showAll, setShowAll] = useState(false);
   const visibleRows =
     activeTab === "comparable" ? arbitrageRows : needsReviewRows;
 
@@ -132,11 +132,10 @@ export function ArbitrageTable({
       <div className="tf-between">
         <div>
           <h2 className="tf-card-title">
-            Arbitrage Matrix · Unit-Normalized & Identity-Verified
+            Unit price comparison
           </h2>
           <p className="tf-card-subtitle">
-            Pack-size mismatches and missing prices are quarantined in Needs
-            Review so false spreads never pollute margin decisions.
+            Needs Review includes pack mismatches and missing prices.
           </p>
         </div>
 
@@ -220,7 +219,7 @@ export function ArbitrageTable({
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row) => {
+                {(showAll ? visibleRows : visibleRows.slice(0, 5)).map((row) => {
                   const matchMeta =
                     MATCH_META[row.matchStatus] ?? MATCH_META.NOT_COMPARABLE;
                   const isExpanded = Boolean(expandedIds[row.id]);
@@ -524,6 +523,12 @@ export function ArbitrageTable({
           </div>
         )}
       </div>
+      {visibleRows.length > 5 && (
+        <button type="button" className="tf-btn-ghost" aria-expanded={showAll}
+          onClick={() => setShowAll(value => !value)}>
+          {showAll ? "Show first 5" : "Show all " + visibleRows.length + " products"}
+        </button>
+      )}
     </section>
   );
 }

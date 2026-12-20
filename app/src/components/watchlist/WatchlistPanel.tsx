@@ -430,8 +430,7 @@ export function WatchlistPanel({
               color: "var(--tf-muted, #94a3b8)",
             }}
           >
-            Immutable dated snapshots with live Before → After price, margin,
-            and heat-score deltas.
+            Price · Margin · Heat
           </p>
         </div>
       </div>
@@ -463,8 +462,7 @@ export function WatchlistPanel({
               color: "var(--tf-muted, #94a3b8)",
             }}
           >
-            Save any validated product from the Arbitrage Matrix to capture a
-            dated baseline snapshot and track live changes.
+            Save a match to start tracking changes.
           </p>
         </div>
       ) : (
@@ -788,11 +786,7 @@ export function WatchlistPanel({
                         color: "var(--tf-muted, #94a3b8)",
                       }}
                     >
-                      Baseline snapshot recorded. Click{" "}
-                      <strong style={{ color: "var(--tf-text, #f1f5f9)" }}>
-                        Refresh Snapshot
-                      </strong>{" "}
-                      to pull live Monid data and compute Before → After deltas.
+                      Baseline saved. Refresh to compare live data.
                     </div>
                   )}
                 </div>

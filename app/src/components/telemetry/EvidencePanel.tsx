@@ -158,16 +158,6 @@ export function EvidencePanel({
           <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700 }}>
             Source Evidence ({filteredEvidence.length})
           </h2>
-          <p
-            style={{
-              margin: "3px 0 0",
-              fontSize: "12px",
-              color: "var(--tf-muted, #94a3b8)",
-            }}
-          >
-            Verified live Monid endpoints with region, capture timestamp, and
-            sanitized external links.
-          </p>
         </div>
 
         {/* Filter pills */}
@@ -232,7 +222,7 @@ export function EvidencePanel({
             margin: 0,
             padding: 0,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
             gap: "12px",
           }}
         >
@@ -340,6 +330,8 @@ export function EvidencePanel({
                     {item.title}
                   </div>
 
+                  <details className="tf-fold">
+                    <summary>Source details</summary>
                   {item.snippet && (
                     <p
                       style={{
@@ -352,9 +344,6 @@ export function EvidencePanel({
                       {item.snippet}
                     </p>
                   )}
-                </div>
-
-                <div>
                   <div
                     style={{
                       display: "flex",
@@ -367,14 +356,9 @@ export function EvidencePanel({
                     }}
                   >
                     <span>Captured {formatCaptureTime(item.capturedAt)}</span>
-                    <span title={safeRunId}>
-                      runId:{" "}
-                      <code style={{ color: "var(--tf-text, #f1f5f9)" }}>
-                        {safeRunId.slice(0, 10)}
-                        {safeRunId.length > 10 ? "…" : ""}
-                      </code>
-                    </span>
+                    {safeRunId && <code>Run {safeRunId}</code>}
                   </div>
+                  </details>
 
                   {validatedLink ? (
                     <a

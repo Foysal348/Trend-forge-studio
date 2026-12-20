@@ -257,10 +257,10 @@ export function OpenUIStrategist({
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
             <span className="tf-badge" style={{ background: "rgba(6,182,212,0.15)", color: "var(--tf-cyan, #06b6d4)", border: "1px solid rgba(6,182,212,0.35)" }}>
-              @openuidev/react-lang
+              OpenUI Lang
             </span>
             <span className="tf-badge" style={{ background: "rgba(16,185,129,0.12)", color: "var(--tf-green, #10b981)" }}>
-              Anti-Hallucination Guard (#959)
+              Evidence checks
             </span>
             {usage && (
               <span
@@ -276,7 +276,7 @@ export function OpenUIStrategist({
             )}
           </div>
           <h2 style={{ fontSize: "1.12rem", fontWeight: 700, marginTop: "0.35rem" }}>
-            OpenUI Live Renderer
+            Decision board
           </h2>
         </div>
 
@@ -327,7 +327,7 @@ export function OpenUIStrategist({
         </div>
       ) : (
         <div style={{ padding: "1.25rem", textAlign: "center", color: "var(--tf-muted, #94a3b8)", fontSize: "0.9rem" }}>
-          Run a live niche scan first to populate the grounded OpenUI decision screen.
+          Scan a niche to see decision cards.
         </div>
       )}
 
@@ -356,15 +356,16 @@ export function OpenUIStrategist({
 
       <div style={{ borderTop: "1px solid var(--tf-border, rgba(255,255,255,0.08))", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-          {QUICK_PROMPTS.map((q) => (
+          {QUICK_PROMPTS.map((q, index) => (
             <button
               key={q}
+              title={q}
               type="button"
               className="tf-chip"
               disabled={isLoading}
               onClick={() => askStrategist(q)}
             >
-              {q}
+              {["$500 launch", "Buyer complaints", "Margin risks"][index]}
             </button>
           ))}
         </div>
@@ -381,7 +382,7 @@ export function OpenUIStrategist({
             className="tf-input"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask the OpenUI strategist about this niche (strictly grounded in live Monid data)..."
+            placeholder="Ask about this scan…"
             aria-label="Ask OpenUI strategist"
             style={{ flex: "1 1 240px" }}
           />

@@ -194,6 +194,13 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [commandDrawerOpen, setCommandDrawerOpen] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<SourcePlatform | "all">("all");
+  const evidencePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (evidenceOpen) {
+      evidencePanel.current?.focus({ preventScroll: true });
+      evidencePanel.current?.scrollIntoView({ block: "start" });
+    }
+  }, [evidenceOpen, evidenceFilter]);
   const [hostError, setHostError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -911,7 +918,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                 className="tf-input"
                 value={niche}
                 onChange={(e) => setNiche(e.target.value)}
-                placeholder="Enter a product niche (e.g. portable blender, mini thermal printer)..."
+                  placeholder="Product niche, e.g. portable blender"
                 aria-label="Product niche"
                 style={{ flex: "1 1 260px" }}
               />
@@ -960,7 +967,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                   onClick={() => void launchLiveScan(niche.trim() || scan.niche, true)}
                   title="Bypass cache and re-run live Monid calls"
                 >
-                  Force Live Refresh
+                  Refresh live
                 </button>
               ) : null}
             </form>
@@ -983,9 +990,8 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
 
               {preflight.length > 0 ? (
                 <div style={{ fontSize: "0.74rem", color: "var(--tf-muted, #94a3b8)", display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ color: "var(--tf-green, #10b981)" }}>● Pre-flight Ready</span>
                   <span>
-                    4 data sources est.{" "}
+                    4 sources · est.{" "}
                     <strong className="tf-num" style={{ color: "var(--tf-text, #f1f5f9)" }}>
                       $
                       {preflight
@@ -1115,7 +1121,11 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
 
           {/* LIVE STEP PROGRESS + DECISION PIPELINE */}
           {(isScanning || steps.length > 0) && activeTab === "radar" ? (
-            <>
+            <details className="tf-fold tf-run-log" key={isScanning ? "running" : "settled"} open={isScanning || !scan}>
+              <summary>
+                {isScanning ? "Scanning…" : "Scan details"} · {steps.filter(s => s.status === "done" || s.status === "cached").length}/{steps.length} sources ready
+                {steps.some(s => s.status === "blocked" || s.status === "error") && <strong className="tf-badge tf-badge--amber">Partial results</strong>}
+              </summary>
               <RunProgress
                 steps={steps}
                 totalElapsedMs={scanElapsedMs}
@@ -1128,42 +1138,14 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                 receipts={allReceipts}
                 isRunning={isScanning}
               />
-            </>
+            </details>
           ) : null}
 
           {/* ACTIVE TAB CONTENT WITH SMOOTH REVEAL (openui#751) */}
           <div key={activeTab} className="tf-reveal">
           {/* SCREEN 1: OPPORTUNITY RADAR */}
           {activeTab === "radar" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-              {/* Marketplace Coverage Badges (monid#140) */}
-              <div
-                aria-label="Marketplace coverage status"
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "8px",
-                  padding: "8px 12px",
-                  borderRadius: "10px",
-                  background: "rgba(17, 22, 34, 0.72)",
-                  border: "1px solid var(--tf-border, rgba(255,255,255,0.08))",
-                  fontSize: "12px",
-                }}
-              >
-                <span style={{ color: "var(--tf-muted, #94a3b8)", fontWeight: 600 }}>
-                  Marketplace Coverage
-                </span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
-                  <span className="tf-badge tf-badge--emerald">TikTok ✓</span>
-                  <span className="tf-badge tf-badge--emerald">Amazon ✓</span>
-                  <span className="tf-badge tf-badge--emerald">1688 ✓</span>
-                  <span className="tf-badge tf-badge--emerald">Reddit ✓</span>
-                  <span className="tf-badge tf-badge--amber">Shopee (pending #140)</span>
-                </div>
-              </div>
-
+            <div className="tf-stack">
             {!scan && isScanning ? (
               <RadarSkeleton />
             ) : !scan ? (
@@ -1193,7 +1175,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                         onClick={() => setActiveTab("margin")}
                         style={{ padding: "0.8rem 1.3rem", fontSize: "0.9rem" }}
                       >
-                        0-LLM Margin Lab →
+                        Try margin sliders →
                       </button>
                     </div>
                     <div className="tf-hero-pillars">
@@ -1207,7 +1189,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                           </span>
                         </div>
                         <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
-                          {["TikTok Shop", "Amazon", "1688", "Reddit"].map((src) => (
+                          {["TikTok Shop", "Amazon", "1688", "Reddit", "Shopee pending"].map((src) => (
                             <span
                               key={src}
                               style={{
@@ -1229,7 +1211,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                       <SpotlightCard accentBar="emerald" tilt style={{ padding: "0.95rem 1.05rem" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                           <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#f8fafc" }}>
-                            0-LLM Margin &amp; Match
+                            Margin example
                           </span>
                           <span className="tf-num" style={{ fontSize: "0.74rem", fontWeight: 700, color: "#10b981" }}>
                             0 Tokens
@@ -1286,6 +1268,16 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
                 <HeatScore heatScore={scan.heatScore} niche={scan.niche} />
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.65rem" }}>
+                  <span className="tf-badge tf-badge--amber">{scan.needsReviewRows.length} need review</span>
+                  <button
+                    type="button"
+                    className="tf-btn-primary"
+                    onClick={() => setActiveTab("arbitrage")}
+                  >
+                    Open Match &amp; Arbitrage Matrix ({scan.arbitrageRows.length} comparable) →
+                  </button>
+                </div>
                 <div className="tf-source-grid">
                   {(["tiktok_shop", "amazon", "1688", "reddit"] as SourcePlatform[]).map(
                     (platform) => (
@@ -1307,15 +1299,6 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
                       />
                     )
                   )}
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem" }}>
-                  <button
-                    type="button"
-                    className="tf-btn-primary"
-                    onClick={() => setActiveTab("arbitrage")}
-                  >
-                    Open Match &amp; Arbitrage Matrix ({scan.arbitrageRows.length} comparable) →
-                  </button>
                 </div>
               </div>
             )}
@@ -1414,7 +1397,7 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
 
           {/* EVIDENCE PANEL DRAWER */}
           {evidenceOpen ? (
-            <div style={{ marginTop: "0.5rem" }}>
+            <div ref={evidencePanel} tabIndex={-1} style={{ scrollMarginTop: "6rem" }}>
               <EvidencePanel
                 evidence={scan?.evidence ?? []}
                 filterSource={evidenceFilter}

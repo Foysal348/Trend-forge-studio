@@ -23,17 +23,15 @@ const DecisionBanner = defineComponent({
   component: ({ props }) => {
     const upper = (props.verdict || "").toUpperCase();
     const tone =
-      upper.includes("BUY") || upper.includes("PASS") || upper.includes("GO")
+      /^(STRONG[ _]BUY|BUY|GO)$/.test(upper.trim())
         ? "var(--tf-green, #10b981)"
-        : upper.includes("AVOID") ||
-            upper.includes("TRAP") ||
-            upper.includes("NO")
+        : /AVOID|TRAP|NO[ _-]?GO|DO NOT BUY/.test(upper)
           ? "var(--tf-red, #f43f5e)"
-          : "var(--tf-amber, #f59e0b)";
+          : upper === "WATCH" ? "var(--tf-cyan, #06b6d4)" : "var(--tf-amber, #f59e0b)";
 
     return (
       <div
-        className="tf-card"
+        className="tf-card tf-decision-banner"
         style={{
           borderLeft: `4px solid ${tone}`,
           padding: "1rem 1.25rem",
@@ -195,7 +193,7 @@ const StrategistBoard = defineComponent({
             </p>
           ) : null}
         </div>
-        <div style={{ display: "grid", gap: "0.75rem" }}>
+        <div className="tf-decision-grid">
           {Array.isArray(props.children)
             ? props.children.map((child, idx) => (
                 <React.Fragment key={idx}>{renderNode(child)}</React.Fragment>
@@ -261,15 +259,15 @@ export function buildGroundedOpenUILang(params: {
   const urlArg = validatedSourceUrl ? `, "${esc(validatedSourceUrl)}"` : "";
 
   return [
-    `root = StrategistBoard("${esc(params.niche)} — Live OpenUI Decision Screen", "Rendered via @openuidev/react-lang from verified Monid scan data", [banner, m1, m2, m3, i1, i2, watchTile${params.canSave?", saveButton":""}])`,
-    `banner = DecisionBanner("${esc(params.verdict)}", "Heat Score ${safeHeat}/100 · ${params.confirmedCount} Confirmed Matches", "Isolated ${params.needsReviewCount} mismatched or incomplete listings into Needs Review. Total live Monid data spend: $${safeCost.toFixed(4)}.", "Grounded in live Monid receipts")`,
-    `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "Deterministic 0-LLM landed cost", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
+    `root = StrategistBoard("${esc(params.niche)}", "Monid scan", [banner, m1, m2, m3, i1, i2, watchTile${params.canSave?", saveButton":""}])`,
+    `banner = DecisionBanner("${esc(params.verdict)}", "Heat ${safeHeat}/100 · ${params.confirmedCount} matches", "${params.needsReviewCount} need review", "Monid receipts")`,
+    `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "After landed costs", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
     `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-15% price, +25% CPA, +2% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
-    `m3 = MetricTile("Monid Settled Spend", "$${safeCost.toFixed(4)}", "Actual billed across live providers", "accent")`,
+    `m3 = MetricTile("Monid Settled Spend", "$${safeCost.toFixed(4)}", "Provider charges", "accent")`,
     `i1 = InsightBullet("Buyer Pain Signal", "${esc(pain1)}"${urlArg})`,
     `i2 = InsightBullet("Sourcing Guard", "${esc(pain2)}")`,
     `watch = Query("list_watchlist", {}, {countLabel: "Loading…"})`,
-    `watchTile = MetricTile("Saved opportunities", watch.countLabel, "Live workspace watchlist", "accent")`,
+    `watchTile = MetricTile("Saved opportunities", watch.countLabel, "Watchlist", "accent")`,
     ...(params.canSave ? [`save = Mutation("save_selected", {})`, `saveButton = WorkspaceAction("Save selected SKU", Action([@Run(save), @Run(watch)]), save.status)`] : []),
   ].join("\n");
 }

@@ -483,7 +483,7 @@ export function CreativeCard({
                   color: "var(--tf-cyan, #06b6d4)",
                 }}
               >
-                Already Generated · Reload-Safe (#1542)
+                Restored from cache
               </span>
             )}
           </div>
@@ -592,10 +592,10 @@ export function CreativeCard({
               }}
             >
               {passedGate
-                ? `Passed Economics Gate (${marginPct.toFixed(1)}% contribution margin)`
+                ? `Margin (${marginPct.toFixed(1)}%)`
                 : negativeGate
-                  ? `Economics Gate Warning: Negative Margin (${marginPct.toFixed(1)}%)`
-                  : "Economics Gate Unverified: Margin Unknown"}
+                  ? `Negative margin (${marginPct.toFixed(1)}%)`
+                  : "Margin unknown"}
             </strong>
             <div
               style={{
@@ -606,10 +606,10 @@ export function CreativeCard({
               }}
             >
               {passedGate
-                ? "Unit economics are positive after landed cost, fees, and CPA. Safe to invest in ad creatives."
+                  ? "After landed cost, fees and CPA"
                 : negativeGate
-                  ? "Unit economics are currently unprofitable. You may still override and generate creatives for testing."
-                  : "Run the Margin Simulator first to verify true landed profit, or override to generate now."}
+                    ? "Unprofitable. Override only for testing."
+                    : "Check margin first or override to generate."}
             </div>
           </div>
         </div>
@@ -640,7 +640,7 @@ export function CreativeCard({
               marginBottom: "8px",
             }}
           >
-            Grounded Buyer Complaints ({painThemes.length})
+            Buyer complaints ({painThemes.length})
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
             {painThemes.slice(0, 6).map((pt) => (
@@ -683,7 +683,7 @@ export function CreativeCard({
           }}
         >
           <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>
-            Evidence-Bound Ad Brief
+            Ad brief
           </h3>
           <button
             type="button"
@@ -733,7 +733,7 @@ export function CreativeCard({
                       marginBottom: "4px",
                     }}
                   >
-                    ⚠ Brand / Trademark Risk (#88)
+                    ⚠ Brand / Trademark Risk
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: pack.brief.trademarkNotice ? "6px" : 0 }}>
                     {pack.brief.trademarkRiskTerms.map((term, idx) => (
@@ -764,7 +764,7 @@ export function CreativeCard({
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                 gap: "12px",
               }}
             >
@@ -824,19 +824,8 @@ export function CreativeCard({
             </div>
 
             {/* Copyable Hooks */}
-            <div>
-              <div
-                style={{
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
-                  color: "var(--tf-muted, #94a3b8)",
-                  marginBottom: "8px",
-                }}
-              >
-                Copyable Hooks
-              </div>
+            <details className="tf-fold">
+              <summary>Hooks ({pack.brief.hooks?.length ?? 0})</summary>
               <div
                 style={{ display: "flex", flexDirection: "column", gap: "6px" }}
               >
@@ -889,10 +878,11 @@ export function CreativeCard({
                   );
                 })}
               </div>
-            </div>
+            </details>
 
             {/* 30-Second Script */}
-            <div>
+            <details className="tf-fold">
+              <summary>30-second script</summary>
               <div
                 style={{
                   display: "flex",
@@ -901,17 +891,6 @@ export function CreativeCard({
                   marginBottom: "6px",
                 }}
               >
-                <span
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                    color: "var(--tf-muted, #94a3b8)",
-                  }}
-                >
-                  30-Second Script
-                </span>
                 <button
                   type="button"
                   onClick={() => handleCopy("script30s", pack.brief.script30s)}
@@ -954,13 +933,13 @@ export function CreativeCard({
               >
                 {pack.brief.script30s}
               </pre>
-            </div>
+            </details>
 
             {/* Allowed Claims vs Claims to Avoid */}
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
                 gap: "12px",
               }}
             >
@@ -980,7 +959,7 @@ export function CreativeCard({
                     marginBottom: "8px",
                   }}
                 >
-                  Allowed Claims (Evidence-Backed)
+                  ✓ Supported claims
                 </div>
                 <ul
                   style={{
@@ -1013,7 +992,7 @@ export function CreativeCard({
                     marginBottom: "8px",
                   }}
                 >
-                  Claims to Avoid (Policy / Unverified)
+                  Avoid · Unverified or restricted
                 </div>
                 <ul
                   style={{
@@ -1039,8 +1018,7 @@ export function CreativeCard({
               color: "var(--tf-muted, #94a3b8)",
             }}
           >
-            Generate an evidence-bound ad brief grounded in live Reddit buyer
-            complaints and verified product specs.
+            Build from buyer complaints and product specs.
           </p>
         )}
       </div>
@@ -1049,7 +1027,7 @@ export function CreativeCard({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
           gap: "14px",
         }}
       >

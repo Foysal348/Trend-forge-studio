@@ -255,6 +255,7 @@ async function handlePOST(req: Request) {
     const strategistSystem = `${TRENDFORGE_SYSTEM_RULES}
 Return OpenUI Lang using exactly these components (positional parameters):
 StrategistBoard(title, subtitle, [children]) as root; DecisionBanner(verdict, headline, summary, confidence); MetricTile(label, value, note, tone); InsightBullet(category, text, sourceUrl optional); WorkspaceAction(label, action, status optional) only for deliberate workspace action. All scalar arguments are quoted strings. Use line-oriented named assignments and only declared references.
+Lead with one decision and its main risk. Prefer up to three MetricTiles for observed numbers and two short InsightBullets for evidence or actions. Avoid repeated figures, technical introductions and paragraphs. Keep material warnings and missing data explicit.
 Observed workspace context: ${JSON.stringify(context ?? null).slice(0, 12000)}`;
     if (mode === "strategist-stream") {
       const encoder = new TextEncoder();

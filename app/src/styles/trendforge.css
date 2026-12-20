@@ -1482,3 +1482,55 @@ body,
 .tf-footer-link:hover {
   color: var(--tf-ember);
 }
+
+
+/* Keep scan evidence accessible without pushing the decision below the fold. */
+.tf-fold {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: .8rem;
+}
+.tf-fold > summary {
+  cursor: pointer;
+  color: #91deee;
+  padding: .65rem .2rem;
+  font-weight: 600;
+}
+.tf-fold > summary:hover { color: #fff; }
+.tf-fold > summary:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+.tf-fold[open] > summary { margin-bottom: .4rem; }
+.tf-run-log > summary { color: #b1c1d6; }
+.tf-run-log .tf-badge { margin-left: .5rem; }
+.tf-price-range {
+  padding: .75rem;
+  background: rgba(6,182,212,.055);
+  border-radius: .65rem;
+  font-size: .76rem;
+  color: #b1c1d6;
+}
+.tf-price-range strong { font-size: 1rem; color: #82efff; }
+.tf-price-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #297d93;
+  position: relative;
+  margin: .75rem .25rem .55rem;
+}
+.tf-price-track i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  background: #82efff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #16475d;
+}
+.tf-decision-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem;
+  overflow-wrap: anywhere;
+}
+.tf-decision-grid > * { min-width: 0; }
+.tf-decision-banner { grid-column: 1 / -1; }
