@@ -527,7 +527,7 @@ export function buildMediaInputPayload(
   if (!input.body && input.queryParams) throw new Error("Unexpected media input wrapper");
   // These exact request shapes were verified against live Monid inspect responses.
   if (modality === "image") return { body: {
-    model: "image-01", prompt: `Clean studio lifestyle ad photo for ${skuTitle}. ${brief.headline}. Realistic lighting. No fake badges or text overlays.`.slice(0,1500),
+    model: "image-01", prompt: `Pure commercial product photography of ${skuTitle.split("|")[0].split(",")[0].trim()} in a modern minimal home setting, soft natural studio lighting, shallow depth of field, crisp focus, high-end editorial lifestyle photograph, completely clean image with zero text, no words, no letters, no typography, no logos, no badges, no watermarks.`.slice(0,1500),
     aspect_ratio: "1:1", response_format: "base64", n: 1,
   } };
   if (modality === "voice") return { body: {
