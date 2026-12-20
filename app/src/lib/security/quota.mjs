@@ -2,7 +2,7 @@ import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
 import { rootDirectory, workspaceDirectory, transaction } from "./workspace.mjs";
 const micros = value => Math.ceil(Math.max(0, Number.isFinite(value) ? value : 0) * 1e6);
-function cap() { const raw = process.env.PUBLIC_DAILY_SPEND_CAP_USD; return micros(raw === undefined ? 1.5 : Number(raw)); }
+function cap() { const raw = process.env.PUBLIC_DAILY_SPEND_CAP_USD; return micros(raw === undefined ? 8.0 : Number(raw)); }
 export async function reserve(id, route, amount, maxRequests, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10); const key = randomUUID();
   const requested = micros(amount);

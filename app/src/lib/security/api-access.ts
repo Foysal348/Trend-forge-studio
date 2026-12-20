@@ -22,7 +22,7 @@ export function protectedApi<R extends Request, A extends unknown[]>(handler: (r
     }
     const rawAmount = policy.budget?.(body) ?? 0;
     if (!Number.isFinite(rawAmount) || rawAmount < 0 || rawAmount > 25) return deny(400,"Invalid operation budget.");
-    const amount = isDemoWorkspace(id) ? Math.min(rawAmount, 0.25) : rawAmount;
+    const amount = isDemoWorkspace(id) ? Math.min(rawAmount, 0.5) : rawAmount;
     return runInWorkspace(id, async () => {
       let reservation: Awaited<ReturnType<typeof reserve>> | undefined;
       try { reservation = await reserve(id, policy.route, amount, policy.requests); if(!reservation.allowed)return deny(reservation.status!, reservation.message!); }

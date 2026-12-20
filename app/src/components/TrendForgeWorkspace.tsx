@@ -1,4 +1,5 @@
 "use client";
+import { calculateMargin } from "@/lib/margin/engine";
 import { sumSettledReceipts } from "@/lib/monid/receipt-totals.mjs";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -174,7 +175,9 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
   const [scan, setScan] = useState<NicheScanResult | null>(null);
   const [selectedSku, setSelectedSku] = useState<ArbitrageRow | null>(null);
   const [marginInput, setMarginInput] = useState<MarginInput>(DEFAULT_MARGIN_INPUT);
-  const [marginOutput, setMarginOutput] = useState<MarginOutput | null>(null);
+  const [marginOutput, setMarginOutput] = useState<MarginOutput | null>(() =>
+    calculateMargin(DEFAULT_MARGIN_INPUT)
+  );
 
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [refreshingWatchId, setRefreshingWatchId] = useState<string | null>(null);
@@ -861,7 +864,7 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
                     fontSize: "0.72rem",
                   }}
                 >
-                  Live Sandbox · $0.25 cap
+                  Live Sandbox · $0.50 cap
                 </span>
               )}
               {workspaceId!=="local"&&(isDemo ? (
