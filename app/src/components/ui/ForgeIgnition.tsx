@@ -54,7 +54,7 @@ export function ForgeIgnition() {
           {/* Full-body sitting mascot perched on top of the logo box, waving */}
           <svg
             className="tf-ign-mascot"
-            viewBox="0 0 220 235"
+            viewBox="-16 0 252 235"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
@@ -217,11 +217,11 @@ export function ForgeIgnition() {
 }
 
 const css = `
-.tf-ignition-overlay{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(255,107,44,0.18),rgba(7,9,15,0.985) 58%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1);cursor:pointer;}
+.tf-ignition-overlay{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(255,107,44,0.18),rgba(7,9,15,0.985) 58%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1);animation:tf-ign-autofade .45s cubic-bezier(.22,1,.36,1) 3.65s forwards;cursor:pointer;}
 .tf-ignition-fade{opacity:0;transform:scale(1.03);pointer-events:none;}
 .tf-ignition-card{display:grid;justify-items:center;gap:10px;animation:tf-ign-in .45s cubic-bezier(.22,1,.36,1) both;}
 .tf-ignition-hero{display:flex;flex-direction:column;align-items:center;position:relative;}
-.tf-ign-mascot{width:128px;height:auto;margin-bottom:-24px;position:relative;z-index:2;filter:drop-shadow(0 8px 16px rgba(0,0,0,0.55));}
+.tf-ign-mascot{width:146px;height:auto;margin-bottom:-24px;position:relative;z-index:2;overflow:visible;filter:drop-shadow(0 8px 16px rgba(0,0,0,0.55));}
 .tf-ign-body{transform-origin:110px 175px;animation:tf-ign-breathe 2.4s ease-in-out infinite;}
 .tf-ign-head{transform-origin:110px 112px;animation:tf-ign-head 2.8s ease-in-out infinite;}
 .tf-ign-hair{transform-origin:110px 48px;animation:tf-ign-flame 1.4s ease-in-out infinite;}
@@ -237,6 +237,7 @@ const css = `
 .tf-ignition-track{width:220px;height:3.5px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;margin-top:6px;}
 .tf-ignition-bar{height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#ff6b2c,#f43f5e,#38bdf8);transform-origin:left center;animation:tf-ign-sweep 3.6s cubic-bezier(.22,1,.36,1) forwards;}
 .tf-ignition-hint{font-size:0.72rem;color:#94a3b8;letter-spacing:0.04em;margin-top:2px;}
+@keyframes tf-ign-autofade{0%{opacity:1;transform:scale(1);visibility:visible;pointer-events:auto;}99%{opacity:0;transform:scale(1.03);visibility:visible;pointer-events:none;}100%{opacity:0;transform:scale(1.03);visibility:hidden;pointer-events:none;}}
 @keyframes tf-ign-in{from{opacity:0;transform:translateY(8px) scale(.96);}to{opacity:1;transform:translateY(0) scale(1);}}
 @keyframes tf-ign-pulse{from{transform:scale(1);}to{transform:scale(1.04);}}
 @keyframes tf-ign-sweep{from{transform:scaleX(.05);}to{transform:scaleX(1);}}
