@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Cpu,
   Database,
@@ -186,12 +186,225 @@ function CircuitBackgroundCanvas({
   );
 }
 
+/**
+ * Micro-explosion particle burst & magnetic reassemble effect for circuit node icons.
+ * Runs 60fps only during the ~760ms burst/reassemble cycle (0% CPU when idle).
+ */
+function ParticleBurstIcon({
+  icon,
+  accent,
+  rgb,
+  triggerCount,
+}: {
+  icon: React.ReactNode;
+  accent: string;
+  rgb: string;
+  triggerCount: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [bursting, setBursting] = useState(false);
+
+  useEffect(() => {
+    if (triggerCount === 0) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const SIZE = 84;
+    const CENTER = SIZE / 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = SIZE * dpr;
+    canvas.height = SIZE * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 34 micro-particles seeded around the icon silhouette
+    const particles = Array.from({ length: 34 }, (_, i) => {
+      const homeAngle = (i / 34) * Math.PI * 2;
+      const homeR = i < 12 ? 3.5 : i < 24 ? 6.5 : 9;
+      const hx = CENTER + Math.cos(homeAngle) * homeR;
+      const hy = CENTER + Math.sin(homeAngle) * homeR;
+      const burstAngle = homeAngle + (Math.random() - 0.5) * 0.7;
+      const burstDist = 14 + Math.random() * 22;
+      const swirl = (Math.random() - 0.5) * 0.9;
+      return {
+        hx,
+        hy,
+        tx: CENTER + Math.cos(burstAngle) * burstDist,
+        ty: CENTER + Math.sin(burstAngle) * burstDist,
+        swirl,
+        size: 1.15 + Math.random() * 1.45,
+        bright: i % 5 === 0,
+      };
+    });
+
+    const BURST_MS = 270;
+    const HOLD_MS = 70;
+    const REASSEMBLE_MS = 400;
+    const TOTAL_MS = BURST_MS + HOLD_MS + REASSEMBLE_MS;
+    const start = performance.now();
+    let rafId = 0;
+
+    const showId = window.setTimeout(() => setBursting(true), 0);
+
+    const frame = (now: number) => {
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, SIZE, SIZE);
+
+      if (elapsed >= TOTAL_MS) {
+        setBursting(false);
+        return;
+      }
+
+      // Soft flash ring during initial burst
+      if (elapsed < 220) {
+        const rp = elapsed / 220;
+        ctx.beginPath();
+        ctx.arc(CENTER, CENTER, 6 + rp * 24, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${rgb}, ${((1 - rp) * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+
+      for (const p of particles) {
+        let x = p.hx;
+        let y = p.hy;
+        let alpha = 1;
+
+        if (elapsed < BURST_MS) {
+          // Explosive outward ease-out cubic
+          const u = elapsed / BURST_MS;
+          const e = 1 - Math.pow(1 - u, 3);
+          const angleShift = p.swirl * e;
+          const dx = (p.tx - p.hx) * e;
+          const dy = (p.ty - p.hy) * e;
+          x = p.hx + dx * Math.cos(angleShift) - dy * Math.sin(angleShift);
+          y = p.hy + dx * Math.sin(angleShift) + dy * Math.cos(angleShift);
+        } else if (elapsed < BURST_MS + HOLD_MS) {
+          const angleShift = p.swirl;
+          const dx = p.tx - p.hx;
+          const dy = p.ty - p.hy;
+          x = p.hx + dx * Math.cos(angleShift) - dy * Math.sin(angleShift);
+          y = p.hy + dx * Math.sin(angleShift) + dy * Math.cos(angleShift);
+        } else {
+          // Magnetic spring reassemble back to icon center
+          const u = (elapsed - BURST_MS - HOLD_MS) / REASSEMBLE_MS;
+          const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+          const angleShift = p.swirl * (1 - e);
+          const dx = (p.tx - p.hx) * (1 - e);
+          const dy = (p.ty - p.hy) * (1 - e);
+          x = p.hx + dx * Math.cos(angleShift) - dy * Math.sin(angleShift);
+          y = p.hy + dx * Math.sin(angleShift) + dy * Math.cos(angleShift);
+          alpha = u > 0.78 ? Math.max(0, 1 - (u - 0.78) / 0.22) : 1;
+        }
+
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = p.bright
+          ? `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(3)})`
+          : `rgba(${rgb}, ${(alpha * 0.95).toFixed(3)})`;
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = 7;
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+
+    return () => {
+      window.clearTimeout(showId);
+      window.cancelAnimationFrame(rafId);
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      setBursting(false);
+    };
+  }, [triggerCount, accent, rgb]);
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: 32,
+        height: 32,
+        borderRadius: 9,
+        background: `${accent}22`,
+        border: `1px solid ${accent}55`,
+        color: accent,
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+        overflow: "visible",
+      }}
+    >
+      <div
+        style={{
+          display: "grid",
+          placeItems: "center",
+          opacity: bursting ? 0 : 1,
+          transform: bursting ? "scale(0.55)" : "scale(1)",
+          transition: bursting
+            ? "opacity 90ms ease-out, transform 120ms ease-out"
+            : "opacity 180ms ease-in, transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+        }}
+      >
+        {icon}
+      </div>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          width: 84,
+          height: 84,
+          transform: "translate(-50%, -50%)",
+          pointerEvents: "none",
+          zIndex: 6,
+        }}
+      />
+    </div>
+  );
+}
+
 export function LiveOrchestrationGraph({
   scan,
   isScanning = false,
   receipts = [],
 }: LiveOrchestrationGraphProps) {
   const [activeNode, setActiveNode] = useState<NodeId>("monid");
+  const [bursts, setBursts] = useState<Record<NodeId, number>>({
+    monid: 0,
+    sources: 0,
+    matcher: 0,
+    margin: 0,
+    creative: 0,
+  });
+  const burstCooldownRef = useRef<Record<NodeId, boolean>>({
+    monid: false,
+    sources: false,
+    matcher: false,
+    margin: false,
+    creative: false,
+  });
+
+  const triggerNodeBurst = useCallback((id: NodeId) => {
+    if (burstCooldownRef.current[id]) return;
+    burstCooldownRef.current[id] = true;
+    setBursts((prev) => ({ ...prev, [id]: prev[id] + 1 }));
+    window.setTimeout(() => {
+      burstCooldownRef.current[id] = false;
+    }, 740);
+  }, []);
 
   const totalCost = receipts.reduce((s, r) => s + (r.actualCostUsd || 0), 0);
   const confirmed =
@@ -417,9 +630,14 @@ export function LiveOrchestrationGraph({
               key={node.id}
               type="button"
               aria-pressed={isSelected}
-              onClick={() => setActiveNode(node.id)}
+              onMouseEnter={() => triggerNodeBurst(node.id)}
+              onClick={() => {
+                setActiveNode(node.id);
+                triggerNodeBurst(node.id);
+              }}
               style={{
                 position: "relative",
+                overflow: "visible",
                 textAlign: "left",
                 cursor: "pointer",
                 padding: "11px 12px",
@@ -441,21 +659,12 @@ export function LiveOrchestrationGraph({
                 gap: "10px",
               }}
             >
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 9,
-                  background: `${node.accent}22`,
-                  border: `1px solid ${node.accent}55`,
-                  color: node.accent,
-                  display: "grid",
-                  placeItems: "center",
-                  flexShrink: 0,
-                }}
-              >
-                {node.icon}
-              </div>
+              <ParticleBurstIcon
+                icon={node.icon}
+                accent={node.accent}
+                rgb={NODE_COLORS[node.id].rgb}
+                triggerCount={bursts[node.id]}
+              />
               <div style={{ minWidth: 0 }}>
                 <div
                   style={{
