@@ -1,7 +1,7 @@
 "use client";
 import { sumSettledReceipts, summarizeReceiptRuns, receiptRunKey } from "@/lib/monid/receipt-totals.mjs";
 
-import React from "react";
+import React, { useState } from "react";
 import type {
   MonidHealthStatus,
   MonidPreflightItem,
@@ -98,6 +98,16 @@ function getHealthDotColor(health: MonidHealthStatus): string {
   }
 }
 
+const ENDPOINT_ACCENTS = [
+  "#06b6d4",
+  "#ff6b2c",
+  "#10b981",
+  "#f59e0b",
+  "#a855f7",
+  "#38bdf8",
+  "#fb7185",
+];
+
 export function CostReceipt({
   receipts,
   preflight = [],
@@ -109,6 +119,7 @@ export function CostReceipt({
   isOpen,
   onToggle,
 }: CostReceiptProps) {
+  const [selectedEndpointKey, setSelectedEndpointKey] = useState<string | null>(null);
   const safeMaxCostUsd = safeCost(maxCostUsd);
   const { estimatedUsd: totalEstimatedUsd, unresolvedKeys } = summarizeReceiptRuns(receipts);
   const totalActualUsd = sumSettledReceipts(receipts);
@@ -423,15 +434,36 @@ export function CostReceipt({
                   gap: "8px",
                 }}
               >
-                {preflight.map((item, idx) => (
-                  <div
-                    key={`${item.source}-${item.provider}-${item.endpoint}-${idx}`}
+                {preflight.map((item, idx) => {
+                  const cardKey = `${item.source}-${item.provider}-${item.endpoint}-${idx}`;
+                  const isSelected = selectedEndpointKey === cardKey;
+                  const accent = ENDPOINT_ACCENTS[idx % ENDPOINT_ACCENTS.length];
+                  return (
+                  <button
+                    key={cardKey}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      setSelectedEndpointKey((prev) =>
+                        prev === cardKey ? null : cardKey
+                      )
+                    }
                     style={{
-                      padding: "8px 10px",
-                      borderRadius: "8px",
-                      background: "var(--tf-surface, #161c2c)",
-                      border:
-                        "1px solid var(--tf-border, rgba(255, 255, 255, 0.07))",
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      color: "inherit",
+                      background: isSelected
+                        ? "rgba(21, 30, 48, 0.94)"
+                        : "var(--tf-surface, #161c2c)",
+                      border: isSelected
+                        ? `1px solid ${accent}`
+                        : "1px solid var(--tf-border, rgba(255, 255, 255, 0.08))",
+                      boxShadow: isSelected
+                        ? `0 0 24px -5px ${accent}`
+                        : "none",
+                      transition: "border-color 180ms ease, box-shadow 180ms ease, background 180ms ease",
                       fontSize: "12px",
                     }}
                   >
@@ -443,7 +475,7 @@ export function CostReceipt({
                         gap: "6px",
                       }}
                     >
-                      <span style={{ fontWeight: 700 }}>{item.provider}</span>
+                      <span style={{ fontWeight: 700, color: isSelected ? "#ffffff" : undefined }}>{item.provider}</span>
                       <span
                         style={{
                           display: "inline-flex",
@@ -459,7 +491,8 @@ export function CostReceipt({
                             width: "7px",
                             height: "7px",
                             borderRadius: "999px",
-                            background: getHealthDotColor(item.health),
+                            background: isSelected ? accent : getHealthDotColor(item.health),
+                            boxShadow: isSelected ? `0 0 8px ${accent}` : "none",
                           }}
                         />
                         {item.health}
@@ -487,7 +520,7 @@ export function CostReceipt({
                         fontVariantNumeric: "tabular-nums",
                       }}
                     >
-                      <span style={{ color: "var(--tf-cyan, #06b6d4)" }}>
+                      <span style={{ color: isSelected ? accent : "var(--tf-cyan, #06b6d4)" }}>
                         {item.billingModel} ·{" "}
                         {formatPennyUsd(item.estimatedCostUsd)}
                       </span>
@@ -497,8 +530,9 @@ export function CostReceipt({
                         </span>
                       )}
                     </div>
-                  </div>
-                ))}
+                  </button>
+                  );
+                })}
               </div>
             </div>
           )}
