@@ -535,7 +535,7 @@ export function buildMediaInputPayload(
     model_id: "eleven_flash_v2_5", voice_id: process.env.TRENDFORGE_VOICE_ID || "21m00Tcm4TlvDq8ikWAM",
   } };
   return { body: {
-    prompt: `Five-second vertical product advertisement for ${skuTitle}. ${brief.headline}. ${brief.hooks[0] ?? "Show the product in use."} Natural lighting, smooth camera, no unsupported claims. No music.`.slice(0,16000),
+    prompt: `Five-second vertical commercial b-roll footage showing ${skuTitle.split("|")[0].split(",")[0].trim()} in real-world use in a bright modern home. Natural daylight, smooth handheld camera motion, shallow depth of field. Pure visual footage with zero text, no captions, no subtitles, no logos, no watermarks, no music.`.slice(0,16000),
     resolution: "480p", duration: 5, aspect_ratio: "9:16", prompt_enhancement: "disabled",
   } };
 }
