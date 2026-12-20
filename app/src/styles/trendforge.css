@@ -1534,3 +1534,9 @@ body,
 }
 .tf-decision-grid > * { min-width: 0; }
 .tf-decision-banner { grid-column: 1 / -1; }
+
+@media (max-width: 1024px) {
+  .tf-header {
+    position: relative;
+  }
+}
