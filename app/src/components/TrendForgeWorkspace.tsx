@@ -1313,6 +1313,16 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
                     Open Match &amp; Arbitrage Matrix ({scan.arbitrageRows.length} comparable) →
                   </button>
                 </div>
+                <OpenUIStrategist
+                  key={`radar-openui:${scan.scanId}:${selectedSku?.id ?? "none"}`}
+                  scan={scan}
+                  marginOutput={marginOutput}
+                  selectedSkuTitle={activeSkuTitle}
+                  onSaveSelected={selectedSku ? () => handleAddWatchlist(selectedSku) : undefined}
+                  onOpenMarginLab={() => setActiveTab("margin")}
+                  onOpenCreativeStudio={() => setActiveTab("creative")}
+                  onUsageUpdate={setLlmUsage}
+                />
                 <div className="tf-source-grid">
                   {(["tiktok_shop", "amazon", "1688", "reddit"] as SourcePlatform[]).map(
                     (platform) => (
