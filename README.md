@@ -1,72 +1,100 @@
-# 🔥 Burn The Chat: Project Hub
+# 🔥 TrendForge Studio
 
-> Entry for the **OpenUI Buildathon "Burn The Chat"**: https://www.burnthechat.com
+> **Type a niche. See the money.**  
+> Live e-commerce arbitrage radar, **0-LLM deterministic margin stress-testing**, and an **OpenUI** decision & ad studio — powered by **Monid** (`Discover → Inspect → Run`) for the **OpenUI "Burn The Chat" Buildathon** (`Application Track` + `Best Use of Monid`).
 
-| | |
+[![Live App](https://img.shields.io/badge/Live_App-Judge_Sandbox-ff6b2c?style=for-the-badge)](https://trend-forge-studio-eta.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
+[![Tests](https://img.shields.io/badge/Margin_Engine_Tests-26%2F26_Passing-06b6d4?style=for-the-badge)](app/src/lib/margin/engine.test.mjs)
+
+---
+
+## ⚡ 15-Second Judge Quickstart
+
+1. **Open the Live App:** https://trend-forge-studio-eta.vercel.app
+2. Click **"Launch Live Judge Sandbox (No Passcode Needed)"** — zero account or API key required.
+3. Click **`Scan "portable blender"`** to watch 1 Monid key run **4 live data sources** (`TikTok Shop`, `Amazon`, `1688`, `Reddit`) with a real-time **Penny-Meter** and **SHA-256 Audit Receipts**.
+4. Switch to **Match & Arbitrage** (see `MATCH_CONFIRMED` vs `NOT_COMPARABLE` pack-size trap guard), drag sliders in **Margin Simulator (`0 LLM Tokens`)**, and click **Ask OpenUI (`Ctrl+K`)** to trigger live workspace actions (`Save selected SKU`, `Stress-Test in Margin Lab`, `Open Creative Studio`).
+
+---
+
+## 🧠 Why This Burns The Chat
+
+| Conventional AI Chatbot | TrendForge Studio (`OpenUI × Monid`) |
 |---|---|
-| **Track** | Application ("Slow Burn") → 14" MacBook Pro M5 Max |
-| **Bonus prizes** | Best Use of Monid ($1,500) · Hottest Build (upvotes) |
-| **Judging** | Usefulness · Interface fit · UX polish (1–5 each) |
-| **Submission deadline** | Dec 20, 2026, 11:59 PM PT (= Dec 21, 1:59 PM Bangladesh time) |
-| **Current stage** | 🚀 Built & Verified: **TrendForge Studio** (`npm run build` + unit tests + HTTP smoke tests PASS) |
+| Walls of ungrounded markdown text | Interactive **OpenUI Lang** decision boards (`StrategistBoard`, `DecisionBanner`, `MetricTile`, `WorkspaceAction`) |
+| LLM hallucinates break-even ROAS & margins | **Zero-LLM Deterministic Margin Engine** (`0 LLM Tokens`, 26/26 unit tests, Base/Upside/Downside curves) |
+| 5+ separate `$100/mo` SaaS subscriptions | **1 Monid API Key** routing TikTok Shop, Amazon, 1688, Reddit, MiniMax Image, ElevenLabs Voice & Video |
+| Hidden API costs & unverified claims | Live **Monid Penny-Meter** (`Estimated vs Settled`, Run IDs, `LIVE vs CACHED` badges, SHA-256 Audit JSON) |
+| Passive chat replies | 3 clickable **OpenUI `onAction` mutations** directly controlling Watchlist, Margin Lab, and Creative Studio |
 
 ---
 
-## 📁 Folder structure
-
-```
-Burn The Chat/
-├── README.md                     ← you are here (overview + progress)
-├── Multi Agents Research/       ← raw reports from the 5 research agents (added by the owner)
-├── docs/
-│   ├── hackathon/rules.md        ← tracks, rules, judging, submission checklist
-│   └── sponsors/
-│       ├── monid.md              ← what Monid is, API, award rules
-│       └── nebius.md             ← credits
-├── research/
-│   ├── research-prompt.md        ← the prompt given to every research agent
-│   └── synthesis/
-│       ├── problems.md           ← combined problem list (who found what)
-│       ├── ideas.md              ← combined idea list (who proposed what)
-│       └── final-decision.md     ← chosen idea + reasoning
-├── app/                          ← source code (after the idea is chosen)
-└── assets/demo/                  ← demo video, screenshots
-```
-
----
-
-## 📊 Research progress
-
-| # | Agent | Report | Problems found | Ideas | Status |
-|---|---|---|---|---|---|
-| 1 | Agent 1 (ChatGPT, handoff ZIP) | [Agent-1](Multi%20Agents%20Research/Agent-1/burn_the_chat_research/) | 12 (P1–P12) | SignalDesk ⭐, TrustLens, OpportunityOS | ✅ Logged + sources verified |
-| 2 | Agent 2 (ChatGPT, research pack, SHA-256 OK) | [Agent-2](Multi%20Agents%20Research/Agent-2/Burn_The_Chat_Research_Pack/) | 5 new (P13–P17) | OpportunityOS ⭐, Repo Command, Civic Pulse | ✅ Logged + sources verified |
-| 3 | Agent 3 (ChatGPT, deep research final) | [Agent-3](Multi%20Agents%20Research/Agent-3/Burn_The_Chat_Deep_Research_2026/) | 9 new (P18–P26), 6 OpenUI issues ✔ | SignalOS ⭐, TripRescue, JobPilot | ✅ Logged + sources verified |
-| 4 | Agent 4 (deep research pack v2) | [Agent-4](Multi%20Agents%20Research/Agent-4/) | 11 new (P27–P37), first Monid GitHub issues ✔ | SignalRoom ⭐, DealDesk, ToolLens | ✅ Logged + verified (4 API route errors flagged) |
-| 5 | Agent 5 (strategy pack) | [Agent-5](Multi%20Agents%20Research/Agent-5/) | 8 new (P38–P45) | TrendForge Studio ⭐, MonidPilot, SignalWarRoom | ✅ Logged + verified (all 9 media/commerce providers exist) |
-
-Combined results: [problems](research/synthesis/problems.md) · [ideas](research/synthesis/ideas.md) · [final decision](research/synthesis/final-decision.md)
-
----
-
-## ✅ Roadmap
-- [x] Learn the hackathon rules and choose the track
-- [x] Write the research prompt
-- [x] Collect 5 research reports (all sources spot-checked by Claude)
-- [x] Combine them and choose the final idea (**TrendForge Studio**)
-- [x] Run 3-agent plan review & lock Final Plan v2 (`docs/plan/final-plan.md`)
-- [x] Build the app (4 parallel subagents + Phase 2 integration + production build verified)
-- [ ] Polish, record the demo video, post on X/LinkedIn
-- [ ] Submit (select Application + Best Use of Monid + Leaderboard)
-
-
----
-
-## 🏗️ Architecture
+## 🏗️ System Architecture
 
 ![TrendForge Studio Architecture](docs/architecture.svg)
 
-## 🔍 Transparency Notice
-- **Live vs. Cached Data:** Every Monid call records its `runId`, `providerResponse.httpStatus`, region, capture timestamp, and freshness badge (`Live` / `Cached` / `Stale` / `Unavailable`). Cached runs are never labeled as Live.
-- **Estimated vs. Settled Cost:** Pre-flight catalog estimates (`inspect`) and post-run actual settled costs are tracked separately in the Monid Penny-Meter. Provider errors (4xx/5xx) settle at `$0`.
-- **Deterministic Math & Grounding:** All landed-cost, contribution margin, break-even ROAS, and Base/Upside/Downside stress scenarios run deterministically (`POST /api/margin`, `0 LLM tokens`). LLM responses in OpenUI Renderer are checked by a 5% numeric grounding validator (`#959`).
+- **OpenUI Layer (`@openuidev/react-lang`, `@openuidev/lang-core`, `@openuidev/react-ui`):**
+  - Custom Zod v4 component library & actions: [`app/src/lib/openui-library.tsx`](app/src/lib/openui-library.tsx)
+  - Progressive streaming `<Renderer />` + `Ask OpenUI · Ctrl+K` drawer: [`app/src/components/strategist/OpenUIStrategist.tsx`](app/src/components/strategist/OpenUIStrategist.tsx), [`app/src/components/strategist/OpenUICommandDrawer.tsx`](app/src/components/strategist/OpenUICommandDrawer.tsx)
+  - 5% Numeric Grounding Validator & Output Sanitizer: [`app/src/lib/openui-server/grounding.ts`](app/src/lib/openui-server/grounding.ts), [`app/src/lib/openui-server/sanitizer.ts`](app/src/lib/openui-server/sanitizer.ts)
+- **Monid Layer (`https://api.monid.ai` — `Discover → Inspect → Run`):**
+  - Two-wave parallel orchestrator + `providerResponse.httpStatus` & `status === "BLOCKED"` guards: [`app/src/lib/monid/client.ts`](app/src/lib/monid/client.ts), [`app/src/app/api/monid/run/route.ts`](app/src/app/api/monid/run/route.ts)
+  - SHA-256 hash-chained receipt ledger & quota reservation: [`app/src/lib/security/quota.mjs`](app/src/lib/security/quota.mjs)
+- **Zero-LLM Margin Engine & Identity Matcher:**
+  - Deterministic landed cost, return drag, break-even ROAS singularity guards & 26 unit tests: [`app/src/lib/margin/engine.ts`](app/src/lib/margin/engine.ts), [`app/src/lib/margin/engine.test.mjs`](app/src/lib/margin/engine.test.mjs)
+  - Pack-size & SKU identity guard (`MATCH_CONFIRMED` vs `NOT_COMPARABLE`): [`app/src/lib/matcher/identity-matcher.ts`](app/src/lib/matcher/identity-matcher.ts)
+
+---
+
+## 🛡️ Live vs. Judge Sandbox Guardrails
+
+| Module | Local / Owner Mode | Public Judge Sandbox (1-Click) |
+|---|---|---|
+| **Opportunity Radar (Monid 4 Sources)** | Live `Discover → Inspect → Run` | Live + cached, strictly capped at **`$0.05/run`** |
+| **Match & Arbitrage Matrix** | Full pack-size & identity guard | Unlimited |
+| **0-LLM Margin Simulator** | 100% deterministic TypeScript | Unlimited (`0 LLM Tokens`) |
+| **OpenUI Live Renderer & `Ctrl+K`** | Streaming + 3 `onAction` mutations | Live streaming + 3 `onAction` mutations |
+| **Watchlist & Snapshot Diff** | Persistent dated snapshots | Isolated demo workspace |
+| **Creative Studio** | Grounded Brief + MiniMax / ElevenLabs / Video | Unlimited Free Grounded Briefs (paid media requires Owner Unlock) |
+
+---
+
+## 💻 Local Setup (< 2 Minutes)
+
+```bash
+git clone https://github.com/Foysal348/Trend-forge-studio.git
+cd Trend-forge-studio/app
+npm ci
+```
+
+Create `app/.env.local` (never commit secrets):
+
+```env
+MONID_API_KEY=monid_live_...
+THESYS_API_KEY=sk-th-...
+```
+
+Run tests, build, and start locally:
+
+```bash
+npm test          # 26/26 Zero-LLM Margin Engine unit tests
+npm run typecheck # TypeScript strict check (0 errors)
+npm run lint      # ESLint (0 errors)
+npm run build     # Next.js 16 production build
+npm run dev       # http://localhost:3000 (auto-bypasses AccessGate locally)
+```
+
+---
+
+## 📂 Repository Map & Docs
+
+- `app/` — Next.js 16 + React 19 + TypeScript application source code
+- `docs/plan/final-plan.md` — Locked product & technical architecture spec
+- `docs/DEMO_SCRIPT.md` — YouTube demo script, chapters, and metadata
+- `docs/audit/` — Independent security, QA, and production readiness audits
+- `research/` — Problem synthesis & decision logs
+
+## 📄 License
+
+[MIT License](LICENSE) © 2026 Foysal (`Foysal348`)

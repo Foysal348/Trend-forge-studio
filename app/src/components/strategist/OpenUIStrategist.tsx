@@ -17,6 +17,8 @@ export interface OpenUIStrategistProps {
   marginOutput: MarginOutput | null;
   selectedSkuTitle?: string;
   onSaveSelected?: () => Promise<boolean>;
+  onOpenMarginLab?: () => void;
+  onOpenCreativeStudio?: () => void;
   onUsageUpdate?: (usage: {
     inputTokens: number;
     outputTokens: number;
@@ -35,6 +37,8 @@ export function OpenUIStrategist({
   marginOutput,
   selectedSkuTitle,
   onSaveSelected,
+  onOpenMarginLab,
+  onOpenCreativeStudio,
   onUsageUpdate,
 }: OpenUIStrategistProps) {
   const [question, setQuestion] = useState("");
@@ -79,8 +83,10 @@ export function OpenUIStrategist({
       topPainPoints: scan.painThemes.slice(0, 2).map((p) => p.theme),
       topSourceUrl: scan.evidence[0]?.url,
       canSave: Boolean(onSaveSelected),
+      canOpenMargin: Boolean(onOpenMarginLab),
+      canOpenCreative: Boolean(onOpenCreativeStudio),
     });
-  }, [scan, marginOutput, selectedSkuTitle, onSaveSelected]);
+  }, [scan, marginOutput, selectedSkuTitle, onSaveSelected, onOpenMarginLab, onOpenCreativeStudio]);
 
   const activeCode = previewCode || customCode || defaultGroundedCode;
 
@@ -96,12 +102,14 @@ export function OpenUIStrategist({
       },
       list_watchlist: async () => {const res=await fetch("/api/watchlist");if(!res.ok)throw new Error("Watchlist unavailable");const data=await res.json();return {countLabel:String(data.items?.length??0)};},
       save_selected: async () => {if(!onSaveSelected||!await onSaveSelected())throw new Error("Could not save selected SKU");return {saved:true};},
+      open_margin_lab: async () => {onOpenMarginLab?.();return {opened:"margin"};},
+      open_creative_studio: async () => {onOpenCreativeStudio?.();return {opened:"creative"};},
       fetch_wallet: async () => {
         const res = await fetch("/api/monid/wallet");
         return res.json();
       },
     }),
-    [onSaveSelected]
+    [onSaveSelected, onOpenMarginLab, onOpenCreativeStudio]
   );
 
   const askStrategist = useCallback(

@@ -371,5 +371,6 @@ const css = `
 .tf-mascot-flee .tf-mascot-sparks{opacity:0;animation:none;}
 @keyframes tf-mascot-spark{0%,100%{opacity:.35;transform:translateY(2px);}50%{opacity:1;transform:translateY(-3px);}}
 @keyframes tf-mascot-pill-in{from{opacity:0;transform:translateY(5px) scale(.92);}to{opacity:1;transform:translateY(0) scale(1);}}
+@media(max-width:640px){.tf-mascot-root{display:none!important;}}
 @media(prefers-reduced-motion:reduce){.tf-mascot-root{display:none!important;}}
 `;

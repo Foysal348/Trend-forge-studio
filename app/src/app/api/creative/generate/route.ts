@@ -1,4 +1,5 @@
 import { protectedApi, requestBudget } from "@/lib/security/api-access";
+import { isDemoWorkspace, workspaceId } from "@/lib/security/workspace.mjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateCreativePack } from "@/lib/creative/generator";
@@ -49,6 +50,18 @@ async function handlePOST(req: Request) {
         details: parsed.error.flatten().fieldErrors,
       },
       { status: 400 },
+    );
+  }
+
+  if (isDemoWorkspace(workspaceId()) && parsed.data.modalities.some((m) => m !== "brief")) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            "Judge Sandbox includes unlimited free Grounded Ad Briefs. Paid MiniMax/ElevenLabs/HeyGen media generation requires Owner Passcode Unlock to protect the live Monid wallet.",
+        },
+      },
+      { status: 403 },
     );
   }
 

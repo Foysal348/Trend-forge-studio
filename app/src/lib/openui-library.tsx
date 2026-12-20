@@ -209,7 +209,7 @@ const WorkspaceAction = defineComponent({
   name: "WorkspaceAction",
   description: "Runs a user-initiated workspace action without another model call.",
   props: z.object({ label: z.string(), action: action(), status: z.string().optional() }),
-  component: function WorkspaceActionView({props}) { const trigger=useTriggerAction(); return <div className="tf-card" style={{padding:"0.75rem"}}><button type="button" className="tf-btn-primary" disabled={props.status==="loading"} onClick={()=>void trigger(props.label,undefined,props.action)}>{props.status==="loading"?"Saving…":props.label}</button>{props.status==="success"&&<span role="status" style={{marginLeft:8}}>Saved</span>}{props.status==="error"&&<span role="alert" style={{marginLeft:8}}>Action failed. Retry.</span>}</div>; },
+  component: function WorkspaceActionView({props}) { const trigger=useTriggerAction(); return <div className="tf-card" style={{padding:"0.75rem",display:"flex",alignItems:"center",gap:"0.5rem",flexWrap:"wrap"}}><button type="button" className="tf-btn-primary" disabled={props.status==="loading"} onClick={()=>void trigger(props.label,undefined,props.action)}>{props.status==="loading"?"Working…":props.label}</button>{props.status==="success"&&<span role="status" style={{fontSize:"0.78rem",color:"#6ee7b7"}}>Done ✓</span>}{props.status==="error"&&<span role="alert" style={{fontSize:"0.78rem",color:"#fda4af"}}>Action failed. Retry.</span>}</div>; },
 });
 
 export const trendforgeLibrary = createLibrary({
@@ -229,6 +229,8 @@ export function buildGroundedOpenUILang(params: {
   topPainPoints: string[];
   topSourceUrl?: string;
   canSave?: boolean;
+  canOpenMargin?: boolean;
+  canOpenCreative?: boolean;
 }): string {
   const esc = (s: string | undefined | null) =>
     String(s ?? "")
@@ -258,8 +260,33 @@ export function buildGroundedOpenUILang(params: {
   const validatedSourceUrl = safeUrl(params.topSourceUrl);
   const urlArg = validatedSourceUrl ? `, "${esc(validatedSourceUrl)}"` : "";
 
+  const extraNodes: string[] = [];
+  const extraLines: string[] = [];
+  if (params.canSave) {
+    extraNodes.push("saveButton");
+    extraLines.push(
+      `save = Mutation("save_selected", {})`,
+      `saveButton = WorkspaceAction("Save selected SKU", Action([@Run(save), @Run(watch)]), save.status)`
+    );
+  }
+  if (params.canOpenMargin) {
+    extraNodes.push("marginButton");
+    extraLines.push(
+      `openMargin = Mutation("open_margin_lab", {})`,
+      `marginButton = WorkspaceAction("Stress-Test in Margin Lab", Action([@Run(openMargin)]), openMargin.status)`
+    );
+  }
+  if (params.canOpenCreative) {
+    extraNodes.push("creativeButton");
+    extraLines.push(
+      `openCreative = Mutation("open_creative_studio", {})`,
+      `creativeButton = WorkspaceAction("Open Creative Studio", Action([@Run(openCreative)]), openCreative.status)`
+    );
+  }
+  const extraRef = extraNodes.length > 0 ? `, ${extraNodes.join(", ")}` : "";
+
   return [
-    `root = StrategistBoard("${esc(params.niche)}", "Monid scan", [banner, m1, m2, m3, i1, i2, watchTile${params.canSave?", saveButton":""}])`,
+    `root = StrategistBoard("${esc(params.niche)}", "Monid scan", [banner, m1, m2, m3, i1, i2, watchTile${extraRef}])`,
     `banner = DecisionBanner("${esc(params.verdict)}", "Heat ${safeHeat}/100 · ${params.confirmedCount} matches", "${params.needsReviewCount} need review", "Monid receipts")`,
     `m1 = MetricTile("Base Contribution Margin", "${esc(marginStr)}", "After landed costs", "${params.marginPct !== null && params.marginPct > 15 ? "positive" : "negative"}")`,
     `m2 = MetricTile("Downside Stress Profit", "${esc(downsideStr)}", "-15% price, +25% CPA, +2% returns", "${params.downsideProfit !== null && params.downsideProfit > 0 ? "positive" : "negative"}")`,
@@ -268,6 +295,6 @@ export function buildGroundedOpenUILang(params: {
     `i2 = InsightBullet("Sourcing Guard", "${esc(pain2)}")`,
     `watch = Query("list_watchlist", {}, {countLabel: "Loading…"})`,
     `watchTile = MetricTile("Saved opportunities", watch.countLabel, "Watchlist", "accent")`,
-    ...(params.canSave ? [`save = Mutation("save_selected", {})`, `saveButton = WorkspaceAction("Save selected SKU", Action([@Run(save), @Run(watch)]), save.status)`] : []),
+    ...extraLines,
   ].join("\n");
 }

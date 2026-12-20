@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { configured, requestSession, runInWorkspace, sameOrigin, readBoundedJson } from "./workspace.mjs";
+import { configured, isDemoWorkspace, requestSession, runInWorkspace, sameOrigin, readBoundedJson } from "./workspace.mjs";
 import { reserve, settle, journalReceipts } from "./quota.mjs";
 import type { MonidReceipt } from "@/types/trendforge";
 
@@ -21,8 +21,9 @@ export function protectedApi<R extends Request, A extends unknown[]>(handler: (r
         return deny(error instanceof RangeError ? 413 : 400, error instanceof RangeError ? "Request exceeds 256 KiB." : "Invalid JSON body.");
       }
     }
-    const amount = policy.budget?.(body) ?? 0;
-    if (!Number.isFinite(amount) || amount < 0 || amount > 25) return deny(400,"Invalid operation budget.");
+    const rawAmount = policy.budget?.(body) ?? 0;
+    if (!Number.isFinite(rawAmount) || rawAmount < 0 || rawAmount > 25) return deny(400,"Invalid operation budget.");
+    const amount = isDemoWorkspace(id) ? Math.min(rawAmount, 0.05) : rawAmount;
     return runInWorkspace(id, async () => {
       let reservation: Awaited<ReturnType<typeof reserve>> | undefined;
       try { reservation = await reserve(id, policy.route, amount, policy.requests); if(!reservation.allowed)return deny(reservation.status!, reservation.message!); }

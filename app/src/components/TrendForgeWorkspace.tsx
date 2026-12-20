@@ -157,10 +157,10 @@ function mergeScanWaves(
   };
 }
 
-export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:string}) {
+export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{workspaceId?:string;isDemo?:boolean}) {
   const storageKey=workspaceId==="local"?PERSISTED_STATE_KEY:`${PERSISTED_STATE_KEY}:${workspaceId}`;
   const [niche, setNiche] = useState("");
-  const [maxCostUsd, setMaxCostUsd] = useState(0.25);
+  const [maxCostUsd, setMaxCostUsd] = useState(isDemo ? 0.05 : 0.25);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("radar");
 
   const [preflight, setPreflight] = useState<MonidPreflightItem[]>([]);
@@ -840,7 +840,20 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-              {workspaceId!=="local"&&<button className="tf-btn-ghost" type="button" onClick={async()=>{const res=await fetch("/api/session",{method:"DELETE"});if(res.ok)window.location.reload();}}>Sign out</button>}
+              {isDemo && (
+                <span
+                  className="tf-badge"
+                  style={{
+                    background: "rgba(16,185,129,0.14)",
+                    color: "#6ee7b7",
+                    border: "1px solid rgba(16,185,129,0.35)",
+                    fontSize: "0.72rem",
+                  }}
+                >
+                  Judge Sandbox · $0.05 cap
+                </span>
+              )}
+              {workspaceId!=="local"&&<button className="tf-btn-ghost" type="button" onClick={async()=>{const res=await fetch("/api/session",{method:"DELETE"});if(res.ok)window.location.reload();}}>{isDemo?"Owner Unlock":"Sign out"}</button>}
               <button
                 type="button"
                 className="tf-btn-ghost"
@@ -1390,6 +1403,8 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
               marginOutput={marginOutput}
               selectedSkuTitle={activeSkuTitle}
               onSaveSelected={selectedSku ? () => handleAddWatchlist(selectedSku) : undefined}
+              onOpenMarginLab={() => setActiveTab("margin")}
+              onOpenCreativeStudio={() => setActiveTab("creative")}
               onUsageUpdate={setLlmUsage}
             />
           ) : null}
@@ -1482,6 +1497,14 @@ export default function TrendForgeWorkspace({workspaceId="local"}:{workspaceId?:
           marginOutput={marginOutput}
           selectedSkuTitle={activeSkuTitle}
           onSaveSelected={selectedSku ? () => handleAddWatchlist(selectedSku) : undefined}
+          onOpenMarginLab={() => {
+            setCommandDrawerOpen(false);
+            setActiveTab("margin");
+          }}
+          onOpenCreativeStudio={() => {
+            setCommandDrawerOpen(false);
+            setActiveTab("creative");
+          }}
           onUsageUpdate={setLlmUsage}
         />
       </div>

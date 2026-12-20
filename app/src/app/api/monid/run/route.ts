@@ -1,7 +1,7 @@
 import { sumSettledReceipts } from "@/lib/monid/receipt-totals.mjs";
 import { protectedApi } from "@/lib/security/api-access";
 import { reserve, settle } from "@/lib/security/quota.mjs";
-import { workspaceId } from "@/lib/security/workspace.mjs";
+import { isDemoWorkspace, workspaceId } from "@/lib/security/workspace.mjs";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type {
@@ -151,13 +151,14 @@ async function handlePOST(req: NextRequest) {
         ? body.region.trim().toUpperCase()
         : "US";
     if (body.maxCostUsd !== undefined && (typeof body.maxCostUsd !== "number" || !Number.isFinite(body.maxCostUsd) || body.maxCostUsd < 0)) return NextResponse.json({ error: "Invalid maxCostUsd" }, { status: 400 });
-    const maxCostUsd =
+    const rawMaxCostUsd =
       typeof body.maxCostUsd === "number" &&
       Number.isFinite(body.maxCostUsd) &&
       body.maxCostUsd >= 0
         ? body.maxCostUsd
         : 0.05;
-    if(maxCostUsd>25)return NextResponse.json({error:"Scan budget exceeds supported limit"},{status:400});
+    if(rawMaxCostUsd>25)return NextResponse.json({error:"Scan budget exceeds supported limit"},{status:400});
+    const maxCostUsd = isDemoWorkspace(workspaceId()) ? Math.min(rawMaxCostUsd, 0.05) : rawMaxCostUsd;
     const forceRefresh = Boolean(body.forceRefresh);
     const requestedSources: SourcePlatform[] =
       Array.isArray(body.sources) && body.sources.length > 0

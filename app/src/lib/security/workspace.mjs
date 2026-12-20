@@ -5,6 +5,8 @@ import path from "node:path";
 
 const scope = new AsyncLocalStorage();
 export const SESSION_COOKIE = "tf_session";
+const DEMO_ACCOUNT = "demo";
+const DEMO_SIG_SALT = "demo-sandbox-v1";
 const sessionPattern = /^[a-f0-9]{32}$/;
 export function localMode() { return !process.env.VERCEL && (process.env.NODE_ENV !== "production" || process.env.TRENDFORGE_LOCAL_MODE === "1") && !process.env.TRENDFORGE_ACCESS_SECRET; }
 export function rootDirectory() { return path.resolve(/*turbopackIgnore: true*/ process.env.TRENDFORGE_DATA_DIR || path.join(process.cwd(), "data")); }
@@ -29,6 +31,8 @@ function accountPassword(account) {
 function accountId(account) {
   return createHash("sha256").update(`trendforge-account:${account}`).digest("hex").slice(0, 32);
 }
+export function demoWorkspaceId() { return accountId(DEMO_ACCOUNT); }
+export function isDemoWorkspace(id) { return id === demoWorkspaceId(); }
 function accountFromId(id) {
   return Object.keys(accounts() ?? { owner: true }).find(account => accountId(account) === id);
 }
@@ -51,12 +55,23 @@ export function createSession(account = "owner", now = Date.now()) {
   if (!mac) throw new Error("Account unavailable");
   return `${value}.${mac}`;
 }
+export function createDemoSession(now = Date.now()) {
+  const key = process.env.TRENDFORGE_ACCESS_SECRET;
+  if (!key || key.length < 16) throw new Error("Access not configured");
+  const value = `${demoWorkspaceId()}.${now + 24 * 60 * 60 * 1000}`;
+  const mac = signature(`${value}.${DEMO_SIG_SALT}`, key);
+  return `${value}.${mac}`;
+}
 export function verifySession(token, now = Date.now()) {
   if (localMode()) return "local";
   const key = process.env.TRENDFORGE_ACCESS_SECRET;
   if (!configured() || !key || typeof token !== "string") return null;
   const [id, expiry, mac, ...extra] = token.split(".");
   if (extra.length || !sessionPattern.test(id ?? "") || !/^\d{13}$/.test(expiry ?? "") || !/^[a-f0-9]{64}$/.test(mac ?? "") || Number(expiry) <= now) return null;
+  if (id === demoWorkspaceId()) {
+    const expectedDemo = signature(`${id}.${expiry}.${DEMO_SIG_SALT}`, key);
+    return equal(mac, expectedDemo) ? id : null;
+  }
   const account = accountFromId(id);
   const expected = account ? sessionSignature(`${id}.${expiry}`, account, key) : null;
   return expected && equal(mac, expected) ? id : null;
