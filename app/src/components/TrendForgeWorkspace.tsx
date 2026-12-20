@@ -193,6 +193,11 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [commandDrawerOpen, setCommandDrawerOpen] = useState(false);
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
+  const [ownerAccount, setOwnerAccount] = useState("owner");
+  const [ownerPasscode, setOwnerPasscode] = useState("");
+  const [ownerAuthError, setOwnerAuthError] = useState<string | null>(null);
+  const [ownerAuthBusy, setOwnerAuthBusy] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<SourcePlatform | "all">("all");
   const evidencePanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -853,7 +858,15 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
                   Judge Sandbox · $0.05 cap
                 </span>
               )}
-              {workspaceId!=="local"&&<button className="tf-btn-ghost" type="button" onClick={async()=>{const res=await fetch("/api/session",{method:"DELETE"});if(res.ok)window.location.reload();}}>{isDemo?"Owner Unlock":"Sign out"}</button>}
+              {workspaceId!=="local"&&(isDemo ? (
+                <button className="tf-btn-ghost" type="button" onClick={()=>{setOwnerAuthError(null);setOwnerModalOpen(true);}}>
+                  Owner Unlock
+                </button>
+              ) : (
+                <button className="tf-btn-ghost" type="button" onClick={async()=>{const res=await fetch("/api/session",{method:"DELETE"});if(res.ok)window.location.reload();}}>
+                  Sign out
+                </button>
+              ))}
               <button
                 type="button"
                 className="tf-btn-ghost"
@@ -1507,6 +1520,99 @@ export default function TrendForgeWorkspace({workspaceId="local",isDemo=false}:{
           }}
           onUsageUpdate={setLlmUsage}
         />
+
+        {ownerModalOpen ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Owner Passcode Unlock"
+            onClick={() => setOwnerModalOpen(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 120,
+              background: "rgba(4, 7, 13, 0.75)",
+              backdropFilter: "blur(6px)",
+              display: "grid",
+              placeItems: "center",
+              padding: "1rem",
+            }}
+          >
+            <div
+              className="tf-card"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: 420,
+                width: "100%",
+                padding: "1.5rem",
+                display: "grid",
+                gap: "1rem",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0 }}>Owner Passcode Unlock</h2>
+                <button
+                  type="button"
+                  className="tf-btn-ghost"
+                  onClick={() => setOwnerModalOpen(false)}
+                  style={{ padding: "4px 10px" }}
+                >
+                  Close
+                </button>
+              </div>
+              <p style={{ fontSize: "0.82rem", color: "#94a3b8", margin: 0 }}>
+                Unlock full Monid wallet limits and paid MiniMax / ElevenLabs / Video generation.
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setOwnerAuthBusy(true);
+                  setOwnerAuthError(null);
+                  try {
+                    const res = await fetch("/api/session", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ account: ownerAccount, password: ownerPasscode }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || "Sign-in failed");
+                    window.location.reload();
+                  } catch (err) {
+                    setOwnerAuthError(err instanceof Error ? err.message : "Sign-in failed");
+                    setOwnerAuthBusy(false);
+                  }
+                }}
+                style={{ display: "grid", gap: "0.75rem" }}
+              >
+                <input
+                  className="tf-input"
+                  value={ownerAccount}
+                  onChange={(e) => setOwnerAccount(e.target.value)}
+                  placeholder="Account"
+                  autoComplete="username"
+                  required
+                />
+                <input
+                  className="tf-input"
+                  type="password"
+                  value={ownerPasscode}
+                  onChange={(e) => setOwnerPasscode(e.target.value)}
+                  placeholder="Workspace passcode"
+                  autoComplete="current-password"
+                  required
+                />
+                {ownerAuthError ? (
+                  <p role="alert" style={{ color: "#fda4af", fontSize: "0.82rem", margin: 0 }}>
+                    {ownerAuthError}
+                  </p>
+                ) : null}
+                <button className="tf-btn-primary" disabled={ownerAuthBusy} style={{ justifyContent: "center" }}>
+                  {ownerAuthBusy ? "Unlocking…" : "Unlock Owner Workspace"}
+                </button>
+              </form>
+            </div>
+          </div>
+        ) : null}
       </div>
     </ErrorBoundary>
   );

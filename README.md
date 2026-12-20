@@ -11,10 +11,9 @@
 
 ## ⚡ 15-Second Judge Quickstart
 
-1. **Open the Live App:** https://trend-forge-studio-eta.vercel.app
-2. Click **"Launch Live Judge Sandbox (No Passcode Needed)"** — zero account or API key required.
-3. Click **`Scan "portable blender"`** to watch 1 Monid key run **4 live data sources** (`TikTok Shop`, `Amazon`, `1688`, `Reddit`) with a real-time **Penny-Meter** and **SHA-256 Audit Receipts**.
-4. Switch to **Match & Arbitrage** (see `MATCH_CONFIRMED` vs `NOT_COMPARABLE` pack-size trap guard), drag sliders in **Margin Simulator (`0 LLM Tokens`)**, and click **Ask OpenUI (`Ctrl+K`)** to trigger live workspace actions (`Save selected SKU`, `Stress-Test in Margin Lab`, `Open Creative Studio`).
+1. **Open the Live App:** https://trend-forge-studio-eta.vercel.app — opens **directly into the live workspace** (no login screen, no passcode, no API key required).
+2. Click **`Scan "portable blender"`** to watch 1 Monid key run **4 live data sources** (`TikTok Shop`, `Amazon`, `1688`, `Reddit`) with a real-time **Penny-Meter** (`$0.05/run` sandbox cap) and **SHA-256 Audit Receipts**.
+3. Switch to **Match & Arbitrage** (see `MATCH_CONFIRMED` vs `NOT_COMPARABLE` pack-size trap guard), drag sliders in **Margin Simulator (`0 LLM Tokens`)**, and click **Ask OpenUI (`Ctrl+K`)** to trigger live workspace actions (`Save selected SKU`, `Stress-Test in Margin Lab`, `Open Creative Studio`).
 
 ---
 

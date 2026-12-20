@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { configured, isDemoWorkspace, requestSession, runInWorkspace, sameOrigin, readBoundedJson } from "./workspace.mjs";
+import { configured, demoWorkspaceId, isDemoWorkspace, requestSession, runInWorkspace, sameOrigin, readBoundedJson } from "./workspace.mjs";
 import { reserve, settle, journalReceipts } from "./quota.mjs";
 import type { MonidReceipt } from "@/types/trendforge";
 
@@ -9,8 +9,7 @@ function knownReceipt(receipt: MonidReceipt) { return receipt.cached || receipt.
 export function protectedApi<R extends Request, A extends unknown[]>(handler: (req: R, ...args: A) => Promise<Response>, policy: Policy) {
   return async (req: R, ...args: A): Promise<Response> => {
     if (!configured()) return deny(503, "Production access and durable storage are not configured.");
-    const id = requestSession(req);
-    if (!id) return deny(401, "Sign in to TrendForge to continue.");
+    const id = requestSession(req) ?? demoWorkspaceId();
     if (req.method !== "GET" && !sameOrigin(req)) return deny(403, "Cross-origin request rejected.");
     let body: Record<string, unknown> = {};
     if (req.method !== "GET" && req.body) {
